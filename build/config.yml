@@ -8,10 +8,10 @@ info:
   companyName: "Yueli Official" # The name of the company
   productName: "YBub" # The name of the application
   productIdentifier: "com.yuelili.ybub" # The unique product identifier
-  description: "A program that does X" # The application description
+  description: "Remote Docker project and backup manager" # The application description
   copyright: "(c) 2025, Yueli Official" # Copyright text
   comments: "Some Product Comments" # Comments
-  version: "0.0.1" # The application version
+  version: "0.1.0" # The application version
 
 # Dev mode configuration
 dev_mode:

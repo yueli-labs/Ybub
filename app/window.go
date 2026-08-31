@@ -2,25 +2,41 @@ package app
 
 import (
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"runtime"
 )
 
-// setupMainWindow 设置主窗口
 func (a *App) setupMainWindow() {
 	a.mainWindow = a.app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "YBUB",
+		Name: "main", Title: "YBub",
+		Width: 1366, Height: 820, MinWidth: 900, MinHeight: 640,
+		URL:              "/",
+		Frameless:        runtime.GOOS != "darwin",
+		BackgroundColour: application.NewRGB(15, 23, 42),
 		Mac: application.MacWindow{
-			InvisibleTitleBarHeight: 50,
-			Backdrop:                application.MacBackdropTranslucent,
+			InvisibleTitleBarHeight: 56,
+			Backdrop:                application.MacBackdropNormal,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},
-		BackgroundColour: application.NewRGB(27, 38, 54),
-		URL:              "/",
-		Width:            1366,
-		Height:           768,
-		MinWidth:         800,
-		MinHeight:        600,
-		Frameless:        true,
 	})
+	// Keep the window alive so background backups and tray/Dock restoration work.
+	a.mainWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		event.Cancel()
+		a.mainWindow.Hide()
+	})
+	if runtime.GOOS == "darwin" {
+		a.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+			a.showMainWindow()
+		})
+	}
+	a.mainWindow.Center()
+}
 
-	a.mainWindow.SetURL("/")
+func (a *App) showMainWindow() {
+	if a.mainWindow == nil {
+		return
+	}
+	a.mainWindow.Show()
+	a.mainWindow.UnMinimise()
+	a.mainWindow.Focus()
 }

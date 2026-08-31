@@ -1,258 +1,226 @@
 package server
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
+	"github.com/pkg/sftp"
+	"golang.org/x/sync/errgroup"
 	"io"
 	"os"
 	"path"
 	"path/filepath"
-	"sync"
+	"strings"
 	"time"
 	"ybub/models"
-
-	"github.com/pkg/sftp"
-	"github.com/rs/zerolog/log"
 )
 
-const (
-	// 最大并发下载数
-	maxConcurrentDownloads = 5
-)
+const maxConcurrentDownloads = 5
 
-// downloadTask 下载任务
-type downloadTask struct {
-	remotePath string
-	localPath  string
-}
-
-// downloadDirectory 递归下载远程目录
-func (s *SSHService) downloadDirectory(sftpClient *sftp.Client, remotePath, localPath, projectID string) error {
-	// 收集所有需要下载的文件
-	tasks := make([]downloadTask, 0)
-	if err := s.collectDownloadTasks(sftpClient, remotePath, localPath, &tasks); err != nil {
+func (s *SSHService) BackupProjectData(request models.Project) (result error) {
+	project, err := s.Config.GetProject(request.ID)
+	if err != nil {
 		return err
 	}
-
-	log.Info().
-		Int("fileCount", len(tasks)).
-		Msg("开始多线程下载文件")
-
-	// 创建任务通道和并发控制
-	taskChan := make(chan downloadTask, len(tasks))
-	errChan := make(chan error, len(tasks))
-	var wg sync.WaitGroup
-
-	// 启动工作协程池
-	for i := 0; i < maxConcurrentDownloads; i++ {
-		wg.Add(1)
-		go s.downloadWorker(sftpClient, taskChan, errChan, &wg, projectID)
-	}
-
-	// 发送下载任务
-	for _, task := range tasks {
-		taskChan <- task
-	}
-	close(taskChan)
-
-	// 等待所有下载完成
-	wg.Wait()
-	close(errChan)
-
-	// 收集错误
-	var errs []error
-	for err := range errChan {
-		if err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	if len(errs) > 0 {
-		return fmt.Errorf("下载过程中发生 %d 个错误: %v", len(errs), errs[0])
-	}
-
-	return nil
-}
-
-// 递归收集所有需要下载的文件
-func (s *SSHService) collectDownloadTasks(sftpClient *sftp.Client, remotePath, localPath string, tasks *[]downloadTask) error {
-	entries, err := sftpClient.ReadDir(remotePath)
-	if err != nil {
-		return fmt.Errorf("读取远程目录失败 %s: %w", remotePath, err)
-	}
-
-	for _, entry := range entries {
-		remoteFile := path.Join(remotePath, entry.Name())
-		localFile := filepath.Join(localPath, entry.Name())
-
-		if entry.IsDir() {
-			// 创建本地子目录
-			if err := os.MkdirAll(localFile, 0755); err != nil {
-				return fmt.Errorf("创建本地目录失败 %s: %w", localFile, err)
-			}
-
-			// 递归收集子目录中的文件
-			if err := s.collectDownloadTasks(sftpClient, remoteFile, localFile, tasks); err != nil {
-				return err
-			}
-		} else {
-			// 添加文件下载任务
-			*tasks = append(*tasks, downloadTask{
-				remotePath: remoteFile,
-				localPath:  localFile,
-			})
-		}
-	}
-
-	return nil
-}
-
-// 下载工作协程
-func (s *SSHService) downloadWorker(sftpClient *sftp.Client, taskChan <-chan downloadTask, errChan chan<- error, wg *sync.WaitGroup, projectID string) {
-	defer wg.Done()
-
-	for task := range taskChan {
-		if err := s.downloadFile(sftpClient, task.remotePath, task.localPath, projectID); err != nil {
-			log.Error().
-				Err(err).
-				Str("remote", task.remotePath).
-				Msg("文件下载失败")
-			errChan <- err
-		}
-	}
-}
-
-// 下载单个文件
-func (s *SSHService) downloadFile(sftpClient *sftp.Client, remotePath, localPath, projectID string) error {
-	log.Debug().
-		Str("remote", remotePath).
-		Str("local", localPath).
-		Msg("下载文件")
-
-	// 打开远程文件
-	remoteFile, err := sftpClient.Open(remotePath)
-	if err != nil {
-		return fmt.Errorf("打开远程文件失败 %s: %w", remotePath, err)
-	}
-	defer remoteFile.Close()
-
-	// 创建本地文件
-	localFile, err := os.Create(localPath)
-	if err != nil {
-		return fmt.Errorf("创建本地文件失败 %s: %w", localPath, err)
-	}
-	defer localFile.Close()
-
-	// 复制文件内容
-	written, err := io.Copy(localFile, remoteFile)
-	if err != nil {
-		return fmt.Errorf("复制文件内容失败 %s: %w", remotePath, err)
-	}
-
-	log.Debug().
-		Str("file", filepath.Base(remotePath)).
-		Int64("size", written).
-		Msg("文件下载完成")
-
-	// 发送进度事件（确保 Emitter 是线程安全的）
-	s.Emitter.EmitBackupTaskProgress(projectID,
-		remotePath,
-		written,
-		fmt.Sprintf("已下载: %s (%d bytes)", filepath.Base(remotePath), written),
-	)
-
-	return nil
-}
-
-// 备份项目数据到本地 前端请勿使用
-func (s *SSHService) BackupProjectData(project models.Project) error {
-	log.Info().
-		Str("project", project.Name).
-		Str("dataPath", project.DataPath).
-		Str("localDir", s.Config.BackupDir).
-		Msg("开始备份项目数据")
-
-	// 验证项目是否配置了数据路径
 	if project.DataPath == "" {
-		err := errors.New("项目未配置数据路径")
-		log.Error().
-			Str("project", project.Name).
-			Msg(err.Error())
-		return err
+		return errors.New("项目未配置数据路径")
 	}
-
-	// 获取服务器配置
+	if _, busy := s.backups.LoadOrStore(project.ID, struct{}{}); busy {
+		return errors.New("该项目正在备份，请等待完成")
+	}
+	defer s.backups.Delete(project.ID)
+	s.emitBackup(project.ID, models.StatusStarted, "开始备份 "+project.Name)
+	defer func() {
+		if result != nil {
+			if err := s.Config.RecordBackup(project.ID, time.Now(), result.Error()); err != nil {
+				result = errors.Join(result, err)
+			}
+			s.emitBackup(project.ID, models.StatusFailed, result.Error())
+		}
+	}()
 	server, err := s.Config.GetServer(project.ServerID)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("project", project.Name).
-			Msg("无法获取服务器配置")
 		return err
 	}
-
-	// 创建 SSH 客户端
-	client, err := s.getSSHClient(*server)
+	ctx, cancel := context.WithTimeout(s.context(), 2*time.Hour)
+	defer cancel()
+	client, err := s.getSSHClient(ctx, *server)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("server", server.Name).
-			Msg("SSH 连接失败")
 		return err
 	}
 	defer client.Close()
-
-	// 创建 SFTP 客户端
 	sftpClient, err := sftp.NewClient(client)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Msg("创建 SFTP 客户端失败")
 		return err
 	}
 	defer sftpClient.Close()
+	stopTransport := context.AfterFunc(ctx, func() {
+		_ = sftpClient.Close()
+		_ = client.Close()
+	})
+	defer stopTransport()
 
-	// 创建本地备份目录
-	timestamp := time.Now().Format("20060102_150405")
-	backupPath := filepath.Join(s.Config.BackupDir, project.Name, timestamp)
-	if err := os.MkdirAll(backupPath, 0755); err != nil {
-		log.Error().
-			Err(err).
-			Str("path", backupPath).
-			Msg("创建本地备份目录失败")
+	base := s.Config.BackupDirectory()
+	if err := os.MkdirAll(base, 0700); err != nil {
 		return err
 	}
-
-	// 发送备份开始事件
-	s.Emitter.EmitBackupTaskOutput(project.ID, models.StatusStarted,
-		fmt.Sprintf("开始备份 %s", project.Name),
-	)
-
-	// 递归下载远程目录
-	remotePath := project.DataPath
-	if err := s.downloadDirectory(sftpClient, remotePath, backupPath, project.ID); err != nil {
-		log.Error().
-			Err(err).
-			Str("remotePath", remotePath).
-			Str("localPath", backupPath).
-			Msg("备份失败")
-		s.Emitter.EmitBackupTaskOutput(project.ID,
-			models.StatusFailed,
-			fmt.Sprintf("备份失败: %v", err),
-		)
+	root, err := os.OpenRoot(base)
+	if err != nil {
 		return err
 	}
+	defer root.Close()
+	// Display names and remote paths never form a local path component.
+	digest := sha256.Sum256([]byte(project.ID))
+	identity := hex.EncodeToString(digest[:])
+	if err := root.MkdirAll(identity, 0700); err != nil {
+		return err
+	}
+	projectRoot, err := root.OpenRoot(identity)
+	if err != nil {
+		return err
+	}
+	defer projectRoot.Close()
+	runID := uuid.NewString()
+	partial := ".incomplete-" + runID
+	if err := projectRoot.Mkdir(partial, 0700); err != nil {
+		return err
+	}
+	defer func() {
+		if result != nil {
+			_ = projectRoot.RemoveAll(partial)
+		}
+	}()
+	runRoot, err := projectRoot.OpenRoot(partial)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = runRoot.Close() }()
+	if err := runRoot.Mkdir("data", 0700); err != nil {
+		return err
+	}
+	dataRoot, err := runRoot.OpenRoot("data")
+	if err != nil {
+		return err
+	}
+	err = s.downloadDirectory(ctx, sftpClient, dataRoot, project.DataPath, project.ID, cancel)
+	closeErr := dataRoot.Close()
+	if err = errors.Join(err, closeErr); err != nil {
+		return err
+	}
+	completed := time.Now()
+	manifest, err := json.MarshalIndent(struct {
+		ProjectID   string    `json:"projectId"`
+		ProjectName string    `json:"projectName"`
+		ServerID    string    `json:"serverId"`
+		Source      string    `json:"source"`
+		Completed   time.Time `json:"completedAt"`
+	}{project.ID, project.Name, project.ServerID, project.DataPath, completed}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := runRoot.WriteFile("manifest.json", manifest, 0600); err != nil {
+		return err
+	}
+	// Close directory handles before rename, including on Windows.
+	if err := runRoot.Close(); err != nil {
+		return err
+	}
+	final := completed.Format("20060102_150405") + "-" + runID
+	if err := projectRoot.Rename(partial, final); err != nil {
+		return err
+	}
+	if err := s.Config.RecordBackup(project.ID, completed, ""); err != nil {
+		return fmt.Errorf("备份文件已保存，但状态写入失败: %w", err)
+	}
+	if s.Emitter != nil {
+		s.Emitter.EmitBackupTaskFinished(project.ID, "备份完成")
+	}
+	return nil
+}
 
-	log.Info().
-		Str("projectID", project.ID).
-		Str("project", project.Name).
-		Str("backupPath", backupPath).
-		Msg("备份完成")
+func (s *SSHService) emitBackup(id string, status models.Status, message string) {
+	if s.Emitter != nil {
+		s.Emitter.EmitBackupTaskOutput(id, status, message)
+	}
+}
 
-	// 发送备份完成事件
-	s.Emitter.EmitBackupTaskFinished(project.ID,
-		"备份完成",
-	)
+func (s *SSHService) downloadDirectory(ctx context.Context, client *sftp.Client, local *os.Root, remote, projectID string, abort context.CancelFunc) error {
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(maxConcurrentDownloads)
+	var walk func(string, string, int) error
+	walk = func(remote, relative string, depth int) error {
+		if err := groupCtx.Err(); err != nil {
+			return err
+		}
+		if depth > 256 {
+			return errors.New("远程目录层级过深")
+		}
+		entries, err := client.ReadDir(remote)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if err := groupCtx.Err(); err != nil {
+				return err
+			}
+			name := entry.Name()
+			if name == "." || name == ".." || !filepath.IsLocal(name) || strings.ContainsAny(name, "/\\") {
+				return fmt.Errorf("不安全的远程文件名: %q", name)
+			}
+			remoteFile, localFile := path.Join(remote, name), filepath.Join(relative, name)
+			if entry.IsDir() {
+				if err := local.MkdirAll(localFile, 0700); err != nil {
+					return err
+				}
+				if err := walk(remoteFile, localFile, depth+1); err != nil {
+					return err
+				}
+			} else if entry.Mode().IsRegular() {
+				group.Go(func() error {
+					if err := groupCtx.Err(); err != nil {
+						return err
+					}
+					if err := s.downloadFile(client, local, remoteFile, localFile, projectID); err != nil {
+						abort()
+						return err
+					}
+					return nil
+				})
+			} else {
+				return fmt.Errorf("备份不支持符号链接或特殊文件: %s", remoteFile)
+			}
+		}
+		return nil
+	}
+	walkErr := walk(remote, "", 0)
+	if walkErr != nil {
+		abort()
+	}
+	return errors.Join(walkErr, group.Wait())
+}
 
+func (s *SSHService) downloadFile(client *sftp.Client, root *os.Root, remote, local, id string) error {
+	source, err := client.Open(remote)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+	destination, err := root.OpenFile(local, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	written, copyErr := io.Copy(destination, source)
+	syncErr := destination.Sync()
+	closeErr := destination.Close()
+	if err := errors.Join(copyErr, syncErr, closeErr); err != nil {
+		return fmt.Errorf("下载 %s: %w", remote, err)
+	}
+	if s.Emitter != nil {
+		s.Emitter.EmitBackupTaskProgress(id, remote, written, "已下载 "+path.Base(remote))
+	}
 	return nil
 }

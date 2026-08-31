@@ -2,11 +2,13 @@ import { ProjectStatus, SshCommandOutput } from '@models'
 import { SSHService } from '@services/server'
 import { useProjectStore } from './projectStore'
 import type { DockerOutput } from '@/types'
+import { appendOutput, settleCommand } from '@/output'
 import { Event } from '@models'
 
 import { Events } from '@wailsio/runtime'
 
 export const useDockerStore = defineStore('docker', () => {
+  const toast = useToast()
   const projectStore = useProjectStore()
 
   // 状态
@@ -18,22 +20,22 @@ export const useDockerStore = defineStore('docker', () => {
   })
   const showCommandOutput = ref(false)
 
+  let initialized = false
   const init = () => {
-    Events.On(Event.EventSshOutput, (event) => {
+    if (initialized) return
+    initialized = true
+    Events.On(Event.EventSshOutput, (event: { data: any[] }) => {
       const message: SshCommandOutput = event.data[0]
 
       if (message.commandId !== commandOutput.value.commandId) {
         return
       }
-      commandOutput.value.outputs.push(message.line)
+      appendOutput(commandOutput.value.outputs, message.line)
     })
 
-    Events.On(Event.EventSshComplete, (event) => {
-      const commandId = event.data[0]
-      if (commandId !== commandOutput.value.commandId) {
-        return
-      }
-      commandOutput.value.status = 'finish'
+    Events.On(Event.EventSshComplete, (event: { data: any[] }) => {
+      const { commandId } = event.data[0] as SshCommandOutput
+      settleCommand(commandOutput.value, commandId, 'finish')
     })
   }
 
@@ -42,7 +44,8 @@ export const useDockerStore = defineStore('docker', () => {
     const project = projectStore.getProjectById(projectId)
     if (!project) return
 
-    const commands = `cd ${project.path} && ${command}`
+    const quotedPath = "'" + project.path.replace(/'/g, "'\\''") + "'"
+    const commands = `cd ${quotedPath} && ${command}`
     const commandId = randomID()
 
     commandOutput.value = {
@@ -54,9 +57,10 @@ export const useDockerStore = defineStore('docker', () => {
     showCommandOutput.value = true
 
     try {
-      await SSHService.ExecProjectCommand(project, commandId, [commands])
+      await SSHService.ExecProjectCommand(project, commandId, [command])
+      settleCommand(commandOutput.value, commandId, 'finish')
     } catch (err: any) {
-      toast.error(err)
+      settleCommand(commandOutput.value, commandId, 'error')
       throw err
     }
   }
@@ -75,20 +79,18 @@ export const useDockerStore = defineStore('docker', () => {
       const project = projectStore.getProjectById(projectId)
       if (project) {
         if (successStatus) {
-          project.status = successStatus
-          projectStore.updateProjectStatus(projectId, successStatus)
+          await projectStore.updateProjectStatus(projectId, successStatus)
         }
       }
 
-      toast.success(successMessage)
+      toast.add({ color: 'success', title: String(successMessage) })
     } catch (err: any) {
       console.log(err)
-      toast.error(`${errorMessage}: ${err.message}`)
+      toast.add({ color: 'error', title: String(`${errorMessage}: ${err.message}`) })
 
       const project = projectStore.getProjectById(projectId)
       if (project) {
-        project.status = ProjectStatus.ProjectStatusError
-        projectStore.updateProjectStatus(projectId, ProjectStatus.ProjectStatusError)
+        await projectStore.updateProjectStatus(projectId, ProjectStatus.ProjectStatusError)
       }
 
       throw err

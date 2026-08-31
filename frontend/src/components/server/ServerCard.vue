@@ -1,80 +1,69 @@
-<template>
-  <div class="card card-hover p-4">
-    <div class="flex items-start justify-between mb-4">
-      <div class="flex items-center gap-2">
-        <ServerIcon class="size-5 text-primary" />
-        <h3 class="font-semibold">{{ server.name }}</h3>
-      </div>
-      <span :class="['badge badge-sm', statusClass]">
-        {{ statusText }}
-      </span>
-    </div>
-
-    <div class="space-y-2 text-sm text-muted-foreground mb-4">
-      <div>{{ server.host }}:{{ server.port }}</div>
-      <div>用户: {{ server.username }}</div>
-      <div class="pt-2 border-t border-border">
-        <span class="text-foreground font-medium">{{ projectCount }}</span>
-        个 Docker 项目
-      </div>
-    </div>
-
-    <div class="flex gap-2">
-      <button
-        v-if="server.status !== 'connected'"
-        class="btn btn-sm btn-primary flex-1"
-        @click="$emit('connect')">
-        连接
-      </button>
-      <button v-else class="btn btn-sm btn-destructive flex-1" @click="$emit('disconnect')">
-        断开
-      </button>
-      <button class="btn btn-sm btn-outline btn-icon" @click="$emit('edit')">
-        <Settings class="size-5" />
-      </button>
-      <button class="btn btn-sm btn-outline btn-icon" @click="$emit('remove')">
-        <Trash2Icon class="size-4" />
-      </button>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Server as ServerIcon, Trash2 as Trash2Icon, Settings } from 'lucide-vue-next'
 import type { Server } from '@models'
-
-const props = defineProps<{
-  server: Server
-  projectCount: number
-}>()
-
-defineEmits<{
-  edit: []
-  remove: []
-  connect: []
-  disconnect: []
-}>()
-
-const statusClass = computed(() => {
-  switch (props.server.status) {
-    case 'connected':
-      return 'badge-primary'
-    case 'connecting':
-      return 'badge-accent'
-    default:
-      return 'badge-muted'
+const props = defineProps<{ server: Server; projectCount: number; layout: 'grid' | 'list' }>()
+defineEmits<{ edit: []; remove: [] }>()
+const store = useServerStore()
+const connected = computed(() => props.server.status === 'connected')
+const connecting = computed(() => props.server.status === 'connecting')
+async function connect() {
+  try {
+    await store.connectServer(props.server.id)
+  } catch {
+    /* Store reports errors. */
   }
-})
-
-const statusText = computed(() => {
-  switch (props.server.status) {
-    case 'connected':
-      return '已连接'
-    case 'connecting':
-      return '连接中'
-    default:
-      return '未连接'
-  }
-})
+}
 </script>
+<template>
+  <UCard :ui="{ body: layout === 'list' ? 'flex flex-wrap items-center gap-5' : 'space-y-5' }">
+    <div class="flex min-w-0 flex-1 items-center gap-3">
+      <div class="rounded-lg bg-primary/10 p-2.5">
+        <UIcon name="i-tabler-server" class="size-5 text-primary" />
+      </div>
+      <div class="min-w-0">
+        <h2 class="truncate font-semibold text-highlighted">{{ server.name }}</h2>
+        <p class="truncate text-sm text-muted">
+          {{ server.username }}@{{ server.host }}:{{ server.port }}
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center justify-between gap-3 text-sm text-muted">
+      <span>{{ projectCount }} 个项目</span>
+      <UBadge
+        :color="connected ? 'success' : connecting ? 'warning' : 'neutral'"
+        variant="subtle"
+        >{{ connected ? '已连接' : connecting ? '连接中' : '未连接' }}</UBadge
+      >
+    </div>
+    <div class="flex gap-2">
+      <UButton
+        v-if="!connected"
+        icon="i-tabler-plug-connected"
+        :loading="connecting"
+        :block="layout === 'grid'"
+        @click="connect"
+        >连接</UButton
+      >
+      <UButton
+        v-else
+        icon="i-tabler-plug-off"
+        color="neutral"
+        variant="subtle"
+        :block="layout === 'grid'"
+        @click="store.disconnectServer(server.id)"
+        >断开</UButton
+      >
+      <UButton
+        icon="i-tabler-settings"
+        color="neutral"
+        variant="outline"
+        aria-label="编辑服务器"
+        @click="$emit('edit')" />
+      <UButton
+        icon="i-tabler-trash"
+        color="error"
+        variant="ghost"
+        aria-label="删除服务器"
+        @click="$emit('remove')" />
+    </div>
+  </UCard>
+</template>

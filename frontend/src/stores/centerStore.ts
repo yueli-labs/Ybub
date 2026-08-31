@@ -1,13 +1,12 @@
 import { Server, type Project, ProjectStatus, ServerStatus } from '@models'
-import { ServerCenter } from '@services/service_center'
 import { ConfigManager } from '@services/conf'
 
 export const useCenterStore = defineStore('centerStore', () => {
+  const toast = useToast()
   const serverStore = useServerStore()
   const projectStore = useProjectStore()
 
   const { servers } = storeToRefs(serverStore)
-  const { projects } = storeToRefs(projectStore)
 
   // 添加服务器
   const createServer = async (server: Omit<Server, 'status'>) => {
@@ -21,12 +20,13 @@ export const useCenterStore = defineStore('centerStore', () => {
       await ConfigManager.CreateServer(newServer)
       servers.value.push(newServer)
       serverStore.currentServerId = server.id
-      await serverStore.connectServer(server.id)
-      newServer.status = ServerStatus.ServerStatusConnected
+      void serverStore.connectServer(server.id).catch(() => {
+        /* Saved config remains editable when offline. */
+      })
 
       return newServer
     } catch (error: any) {
-      toast.error('添加服务器失败: ' + error.message)
+      toast.add({ color: 'error', title: String('添加服务器失败: ' + error.message) })
       throw error
     }
   }
@@ -40,13 +40,12 @@ export const useCenterStore = defineStore('centerStore', () => {
     }
 
     try {
-      await ServerCenter.CreateProjectWithScheduler(newProject)
-      projects.value.push(newProject)
+      await projectStore.createProject(newProject)
 
-      toast.success(`项目 ${newProject.name} 已添加`)
+      toast.add({ color: 'success', title: String(`项目 ${newProject.name} 已添加`) })
       return newProject
     } catch (error: any) {
-      toast.error('添加项目失败: ' + error.message)
+      toast.add({ color: 'error', title: String('添加项目失败: ' + error.message) })
       throw error
     }
   }
@@ -54,18 +53,12 @@ export const useCenterStore = defineStore('centerStore', () => {
   // 删除服务器
   const removeServer = async (id: string) => {
     try {
-      await ServerCenter.RemoveServer(id)
-      servers.value = serverStore.servers.filter((s) => s.id !== id)
-      if (serverStore.currentServerId === id) {
-        serverStore.currentServerId = servers.value[0]?.id || ''
-      }
-      projects.value = projects.value.filter((p) => {
-        return p.serverId === id
-      })
+      await projectStore.removeServer(id)
+      serverStore.forgetServer(id)
 
-      toast.success('服务器已删除')
+      toast.add({ color: 'success', title: String('服务器已删除') })
     } catch (error: any) {
-      toast.error('删除服务器失败: ' + error.message)
+      toast.add({ color: 'error', title: String('删除服务器失败: ' + error.message) })
       throw error
     }
   }
@@ -73,12 +66,11 @@ export const useCenterStore = defineStore('centerStore', () => {
   // 删除项目
   const removeProject = async (id: string) => {
     try {
-      await ServerCenter.RemoveProject(id)
-      projects.value = projects.value.filter((p) => p.id !== id)
+      await projectStore.removeProject(id)
 
-      toast.success('项目已删除')
+      toast.add({ color: 'success', title: String('项目已删除') })
     } catch (error: any) {
-      toast.error('删除项目失败: ' + error.message)
+      toast.add({ color: 'error', title: String('删除项目失败: ' + error.message) })
       throw error
     }
   }

@@ -2,70 +2,59 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/sync/errgroup"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"ybub/models"
-
-	"github.com/rs/zerolog/log"
-	"golang.org/x/crypto/ssh"
 )
 
-// 测试服务器连接
 func (s *SSHService) TestConnection(server models.Server) error {
-	log.Info().
-		Str("server", server.Name).
-		Str("host", server.Host).
-		Msg("开始测试 SSH 连接")
-
-	client, err := s.getSSHClient(server)
+	ctx, cancel := context.WithTimeout(s.context(), connectTimeout)
+	defer cancel()
+	client, err := s.getSSHClient(ctx, server)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("server", server.Name).
-			Msg("SSH 连接失败")
 		return err
 	}
-	defer client.Close()
-
-	log.Info().
-		Str("server", server.Name).
-		Msg("SSH 连接成功")
-	return nil
+	return client.Close()
 }
-func (s *SSHService) ExecCommand(server models.Server, commandID string, commands []string, cwd string) error {
-	log.Info().
-		Str("server", server.Name).
-		Str("id", commandID).
-		Str("cwd", cwd).
-		Strs("commands", commands).
-		Msg("开始执行远程命令")
 
-	client, err := s.getSSHClient(server)
+func (s *SSHService) ExecCommand(server models.Server, commandID string, commands []string, cwd string) (result error) {
+	if commandID == "" {
+		return errors.New("命令 ID 不能为空")
+	}
+	ctx, cancel := context.WithTimeout(s.context(), 30*time.Minute)
+	task := &runningTask{cancel: cancel}
+	if _, loaded := s.cancelMap.LoadOrStore(commandID, task); loaded {
+		cancel()
+		return errors.New("命令 ID 正在使用")
+	}
+	defer func() { cancel(); s.cancelMap.CompareAndDelete(commandID, task) }()
+	defer func() {
+		if ctx.Err() != nil {
+			result = fmt.Errorf("命令已取消或超时: %w", ctx.Err())
+		}
+	}()
+	client, err := s.getSSHClient(ctx, server)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("server", server.Name).
-			Msg("SSH 连接创建失败")
 		return err
 	}
 	defer client.Close()
-
 	session, err := client.NewSession()
 	if err != nil {
-		log.Error().Err(err).Msg("创建 SSH Session 失败")
 		return err
 	}
 	defer session.Close()
-
-	cmdStr := strings.Join(commands, " && ")
+	command := strings.Join(commands, " && ")
 	if cwd != "" {
-		cmdStr = fmt.Sprintf("cd %s && %s", cwd, cmdStr)
+		command = fmt.Sprintf("cd '%s' && %s", strings.ReplaceAll(cwd, "'", "'\\''"), command)
 	}
-
 	stdout, err := session.StdoutPipe()
 	if err != nil {
 		return err
@@ -74,134 +63,73 @@ func (s *SSHService) ExecCommand(server models.Server, commandID string, command
 	if err != nil {
 		return err
 	}
-
-	if err := session.Start(cmdStr); err != nil {
+	if err := session.Start(command); err != nil {
 		return err
 	}
-
-	// === 创建中断通道并存入 map ===
-	cancelCh := make(chan struct{})
-	s.cancelMap.Store(commandID, cancelCh)
-	defer s.cancelMap.Delete(commandID)
-
-	// 实时读取 stdout/stderr 并通过事件发前端
-	done := make(chan struct{})
-	go func() {
-		s.streamOutput(stdout, func(line string) {
-			// !临时调试
-			// log.Debug().
-			// 	Str("server", server.Name).
-			// 	Str("id", commandID).
-			// 	Msgf("[STDOUT] %s", line)
-			s.Emitter.EmitSshOutput(commandID, "stdout", line)
-		})
-		close(done)
-	}()
-	go s.streamOutput(stderr, func(line string) {
-		log.Warn().
-			Str("server", server.Name).
-			Str("id", commandID).
-			Msgf("[STDERR] %s", line)
-		s.Emitter.EmitSshOutput(commandID, "stderr", line)
-	})
-
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- session.Wait()
-	}()
-
-	select {
-	case <-cancelCh:
-		log.Warn().
-			Str("server", server.Name).
-			Str("id", commandID).
-			Msg("收到退出指令，终止远程命令执行")
-		_ = session.Signal(ssh.SIGKILL)
-		_ = session.Close()
-		s.Emitter.EmitSshOutput(commandID, "cancelled", "")
-		return fmt.Errorf("命令被中断")
-
-	case err := <-errCh:
+	var readers errgroup.Group
+	read := func(r io.Reader, status models.Status) error {
+		err := s.streamOutput(r, func(line string) { s.emitSSH(commandID, status, line) })
 		if err != nil {
-			log.Error().
-				Err(err).
-				Str("server", server.Name).
-				Msg("SSH 命令执行出错")
-			s.Emitter.EmitSshOutput(commandID, "error", "")
-			return err
+			_ = client.Close()
 		}
+		return err
 	}
-
-	<-done
-	log.Info().
-		Str("server", server.Name).
-		Str("id", commandID).
-		Msg("命令执行完成")
-	s.Emitter.EmitSshCompleted(commandID)
+	readers.Go(func() error { return read(stdout, "stdout") })
+	readers.Go(func() error { return read(stderr, "stderr") })
+	waitErr := session.Wait()
+	readErr := readers.Wait()
+	if err := errors.Join(waitErr, readErr); err != nil {
+		return err
+	}
+	if s.Emitter != nil {
+		s.Emitter.EmitSshCompleted(commandID)
+	}
 	return nil
 }
 
-// ExecProjectCommand 用于 DockerProject，复用通用 ExecCommand
-func (s *SSHService) ExecProjectCommand(project models.Project, commandID string, commands []string) error {
-	server, err := s.Config.GetServer(project.ServerID)
+func (s *SSHService) emitSSH(id string, status models.Status, line string) {
+	if s.Emitter != nil {
+		s.Emitter.EmitSshOutput(id, status, line)
+	}
+}
+
+func (s *SSHService) ExecProjectCommand(project models.Project, id string, commands []string) error {
+	current, err := s.Config.GetProject(project.ID)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Str("project", project.Name).
-			Msg("无法获取服务器配置")
 		return err
 	}
-	return s.ExecCommand(*server, commandID, commands, project.Path)
-}
-
-func (s *SSHService) StopCommand(commandID string) {
-	if ch, ok := s.cancelMap.Load(commandID); ok {
-		close(ch.(chan struct{}))
-		s.cancelMap.Delete(commandID)
-		log.Info().
-			Str("id", commandID).
-			Msg("发送中断信号成功")
-	} else {
-		log.Warn().
-			Str("id", commandID).
-			Msg("未找到可中断的命令")
+	server, err := s.Config.GetServer(current.ServerID)
+	if err != nil {
+		return err
 	}
+	return s.ExecCommand(*server, id, commands, current.Path)
 }
-
-// 用服务器 ID 执行单条命令
-func (s *SSHService) ExecCommandByServerID(serverID, commandID, command string) error {
-	log.Info().
-		Str("serverID", serverID).
-		Str("commandID", commandID).
-		Str("command", command).
-		Msg("执行单条 SSH 命令")
-
+func (s *SSHService) ExecCommandByServerID(serverID, id, command string) error {
 	server, err := s.Config.GetServer(serverID)
 	if err != nil {
-		log.Warn().
-			Str("serverID", serverID).
-			Msg("未找到服务器")
 		return err
 	}
-	return s.ExecCommand(*server, commandID, []string{command}, "")
+	return s.ExecCommand(*server, id, []string{command}, "")
+}
+func (s *SSHService) StopCommand(id string) {
+	if task, ok := s.cancelMap.Load(id); ok {
+		task.(*runningTask).cancel()
+	}
 }
 
-// 创建 SSH Client，支持密码和私钥（自动展开 ~）
-func (s *SSHService) getSSHClient(server models.Server) (*ssh.Client, error) {
-	log.Debug().
-		Str("server", server.Name).
-		Str("host", server.Host).
-		Int("port", server.Port).
-		Msg("尝试建立 SSH 连接")
-
-	config := &ssh.ClientConfig{
-		User:            server.Username,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+func (s *SSHService) getSSHClient(ctx context.Context, server models.Server) (*ssh.Client, error) {
+	address, err := endpoint(server)
+	if err != nil {
+		return nil, err
 	}
-
+	db, err := s.hostDB()
+	if err != nil {
+		return nil, err
+	}
+	config := &ssh.ClientConfig{User: server.Username, HostKeyCallback: db.HostKeyCallback(), HostKeyAlgorithms: db.HostKeyAlgorithms(address)}
 	if server.IdentityFile != "" {
 		identityPath := server.IdentityFile
-		if len(identityPath) >= 2 && identityPath[:2] == "~/" {
+		if strings.HasPrefix(identityPath, "~/") {
 			home, err := os.UserHomeDir()
 			if err != nil {
 				return nil, err
@@ -217,32 +145,42 @@ func (s *SSHService) getSSHClient(server models.Server) (*ssh.Client, error) {
 			return nil, err
 		}
 		config.Auth = []ssh.AuthMethod{ssh.PublicKeys(signer)}
-		log.Debug().Msg("使用私钥认证连接 SSH")
 	} else if server.Password != "" {
 		config.Auth = []ssh.AuthMethod{ssh.Password(server.Password)}
-		log.Debug().Msg("使用密码认证连接 SSH")
 	} else {
 		return nil, errors.New("必须提供密码或私钥")
 	}
-
-	client, err := ssh.Dial("tcp", fmt.Sprintf("%s:%d", server.Host, server.Port), config)
-	if err != nil {
-		return nil, err
-	}
-
-	log.Info().
-		Str("server", server.Name).
-		Msg("SSH 连接成功")
-	return client, nil
+	return dialSSH(ctx, address, config)
 }
 
-// streamOutput 实时读取输出
-func (s *SSHService) streamOutput(r io.Reader, callback func(string)) {
-	scanner := bufio.NewScanner(r)
-	for scanner.Scan() {
-		callback(scanner.Text())
-	}
-	if err := scanner.Err(); err != nil {
-		log.Error().Err(err).Msg("读取 SSH 输出时发生错误")
+// Drain arbitrarily long lines with bounded memory; oversized lines are explicitly truncated.
+func (s *SSHService) streamOutput(r io.Reader, callback func(string)) error {
+	const maxLine = 256 * 1024
+	reader := bufio.NewReaderSize(r, 32*1024)
+	line := make([]byte, 0, 32*1024)
+	truncated := false
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		n := min(len(chunk), maxLine-len(line))
+		line = append(line, chunk[:n]...)
+		truncated = truncated || n < len(chunk)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if len(line) > 0 || truncated {
+			text := strings.TrimSuffix(strings.TrimSuffix(string(line), "\n"), "\r")
+			if truncated {
+				text += " [单行超过 256 KiB，已截断]"
+			}
+			callback(text)
+		}
+		line = line[:0]
+		truncated = false
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 	}
 }

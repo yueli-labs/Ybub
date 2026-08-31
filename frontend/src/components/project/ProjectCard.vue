@@ -1,107 +1,101 @@
-<template>
-  <div class="card card-hover p-4">
-    <div class="flex items-start justify-between mb-4">
-      <div class="flex items-center gap-2">
-        <FolderOpenIcon class="size-5 text-primary" />
-        <h3 class="font-semibold">{{ project.name }}</h3>
-      </div>
-      <span
-        :class="[
-          'badge badge-sm',
-          project.status === 'running'
-            ? 'badge-primary'
-            : project.status === 'stopped'
-              ? 'badge-muted'
-              : 'badge-destructive',
-        ]">
-        {{
-          project.status === 'running' ? '运行中' : project.status === 'stopped' ? '已停止' : '错误'
-        }}
-      </span>
-    </div>
-
-    <div class="space-y-2 text-sm text-muted-foreground mb-4">
-      <div class="flex items-center gap-2">
-        <FolderIcon class="size-4" />
-        <span class="truncate">{{ project.path }}</span>
-      </div>
-      <div v-if="project.dataPath" class="flex items-center gap-2">
-        <DatabaseIcon class="size-4" />
-        <span class="truncate">{{ project.dataPath }}</span>
-      </div>
-      <div v-if="project.enableBackup" class="flex items-center gap-1 text-primary">
-        <CheckIcon class="size-4" />
-        自动备份: {{ formatCron(project.schedule) }}
-      </div>
-    </div>
-
-    <div class="grid grid-cols-2 gap-2 mb-3">
-      <button
-        class="btn btn-sm btn-outline"
-        @click="dockerStore.dockerPull(project.id)"
-        :disabled="serverStatus !== 'connected'">
-        <DownloadIcon class="size-4" />
-        Pull 镜像
-      </button>
-      <button
-        class="btn btn-sm btn-outline"
-        @click="dockerStore.dockerUp(project.id)"
-        :disabled="serverStatus !== 'connected'">
-        <PlayIcon class="size-4" />
-        Up 启动
-      </button>
-      <button
-        class="btn btn-sm btn-outline"
-        @click="dockerStore.dockerDown(project.id)"
-        :disabled="serverStatus !== 'connected'">
-        <SquareIcon class="size-4" />
-        Down 停止
-      </button>
-      <button
-        class="btn btn-sm btn-outline"
-        @click="dockerStore.dockerLogs(project.id)"
-        :disabled="serverStatus !== 'connected'">
-        <FileTextIcon class="size-4" />
-        查看日志
-      </button>
-    </div>
-
-    <div class="flex gap-2 pt-3 border-t border-border">
-      <button class="btn btn-sm btn-outline flex-1" @click="$emit('edit')">
-        <SettingsIcon class="size-4" />
-        设置
-      </button>
-      <button
-        class="btn btn-sm btn-outline btn-icon"
-        @click="centerStore.removeProject(project.id)">
-        <Trash2Icon class="size-4" />
-      </button>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import type { Project } from '@models'
-import {
-  FolderOpen as FolderOpenIcon,
-  Folder as FolderIcon,
-  Database as DatabaseIcon,
-  Check as CheckIcon,
-  Download as DownloadIcon,
-  Play as PlayIcon,
-  Square as SquareIcon,
-  FileText as FileTextIcon,
-  Settings as SettingsIcon,
-  Trash2 as Trash2Icon,
-} from 'lucide-vue-next'
-
-const dockerStore = useDockerStore()
-const centerStore = useCenterStore()
 import { formatCron } from '@/utils'
-
-defineProps<{ project: Project; serverStatus: string }>()
-
-defineEmits<{
-  edit: []
-}>()
+import type { Project } from '@models'
+const props = defineProps<{ project: Project; serverStatus: string; layout: 'grid' | 'list' }>()
+defineEmits<{ edit: []; remove: [] }>()
+const docker = useDockerStore()
+const busy = ref(false)
+async function run(action: (id: string) => Promise<void>) {
+  busy.value = true
+  try {
+    await action(props.project.id)
+  } catch {
+    /* Store reports errors. */
+  } finally {
+    busy.value = false
+  }
+}
 </script>
+<template>
+  <UCard :ui="{ body: layout === 'list' ? 'flex flex-wrap items-center gap-5' : 'space-y-5' }">
+    <div class="min-w-0 flex-1 space-y-2">
+      <div class="flex items-center gap-2">
+        <UIcon name="i-tabler-box" class="size-5 text-primary" />
+        <h3 class="truncate font-semibold text-highlighted">{{ project.name }}</h3>
+        <UBadge
+          :color="
+            project.status === 'running'
+              ? 'success'
+              : project.status === 'error'
+                ? 'error'
+                : 'neutral'
+          "
+          size="sm"
+          variant="subtle"
+          >{{
+            project.status === 'running' ? '运行中' : project.status === 'error' ? '错误' : '已停止'
+          }}</UBadge
+        >
+      </div>
+      <p class="truncate text-sm text-muted" :title="project.path">{{ project.path }}</p>
+      <p v-if="project.dataPath" class="truncate text-xs text-muted">
+        数据目录 · {{ project.dataPath }}
+      </p>
+      <p v-if="project.enableBackup" class="text-xs text-primary">
+        自动备份 · {{ formatCron(project.schedule) }}
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <UButton
+        icon="i-tabler-download"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :disabled="serverStatus !== 'connected' || busy"
+        @click="run(docker.dockerPull)"
+        >Pull</UButton
+      >
+      <UButton
+        icon="i-tabler-player-play"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :disabled="serverStatus !== 'connected' || busy"
+        @click="run(docker.dockerUp)"
+        >启动</UButton
+      >
+      <UButton
+        icon="i-tabler-player-stop"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :disabled="serverStatus !== 'connected' || busy"
+        @click="run(docker.dockerDown)"
+        >停止</UButton
+      >
+      <UButton
+        icon="i-tabler-file-text"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :disabled="serverStatus !== 'connected' || busy"
+        @click="run(docker.dockerLogs)"
+        >日志</UButton
+      >
+      <UButton
+        icon="i-tabler-settings"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        aria-label="编辑项目"
+        @click="$emit('edit')" />
+      <UButton
+        icon="i-tabler-trash"
+        color="error"
+        variant="ghost"
+        size="sm"
+        aria-label="删除项目"
+        @click="$emit('remove')" />
+    </div>
+  </UCard>
+</template>

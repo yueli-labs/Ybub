@@ -10,7 +10,61 @@ permissions:
   contents: write
 
 jobs:
+  quality:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.3"
+      CGO_CFLAGS: "-mmacosx-version-min=13.3"
+      CGO_LDFLAGS: "-mmacosx-version-min=13.3"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.7"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.17.1
+
+      - name: Install verification tools
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-alpha.36
+          go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
+
+      - name: Generate frontend bindings
+        run: wails3 generate bindings -clean=true -ts
+
+      - name: Verify Go code
+        run: |
+          go test -race ./...
+          go vet ./...
+          govulncheck -tags production ./...
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify frontend
+        working-directory: frontend
+        run: |
+          pnpm lint
+          pnpm format:check
+          pnpm test
+          pnpm typecheck
+          pnpm build
+          pnpm audit --prod
+
   build-windows:
+    needs: quality
     runs-on: windows-latest
     strategy:
       matrix:
@@ -22,28 +76,23 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25"
+          go-version: "1.26.7"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 9
-
-      - name: Setup .npmrc for GitHub Packages
-        run: |
-          echo "//npm.pkg.github.com/:_authToken=${{ secrets.GH_TOKEN }}" >> ~/.npmrc
-          echo "@yuelioi:registry=https://npm.pkg.github.com" >> ~/.npmrc
+          version: 10.17.1
 
       - name: Install Task
         run: choco install go-task -y
 
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-alpha.36
 
       - name: Install NSIS
         run: choco install nsis -y
@@ -64,6 +113,7 @@ jobs:
           retention-days: 5
 
   build-macos:
+    needs: quality
     runs-on: macos-latest
     strategy:
       matrix:
@@ -77,58 +127,34 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.25"
+          go-version: "1.26.7"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 9
-
-      - name: Setup .npmrc for GitHub Packages
-        run: |
-          echo "//npm.pkg.github.com/:_authToken=${{ secrets.GH_TOKEN }}" >> ~/.npmrc
-          echo "@yuelioi:registry=https://npm.pkg.github.com" >> ~/.npmrc
+          version: 10.17.1
 
       - name: Install Task
         run: brew install go-task
 
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-alpha.36
 
-      - name: Build macOS app
-        run: task package
-        env:
-          PRODUCTION: "true"
+      - name: Build macOS universal app
+        run: task darwin:package:universal
 
-      - name: List bin directory
-        run: ls -R bin
-
-      - name: Find the built .app
-        id: find_app
+      - name: Verify architectures and signature
         run: |
-          APP_PATH=$(find bin -maxdepth 1 -name "*.app" | head -n 1)
-          if [ -z "$APP_PATH" ]; then
-            echo "Error: .app file not found in bin/"
-            exit 1
-          fi
-          echo "APP_PATH=$APP_PATH" >> $GITHUB_ENV
-          echo "Found App: $APP_PATH"
+          lipo bin/Ybub.app/Contents/MacOS/Ybub -verify_arch arm64 x86_64
+          codesign --verify --deep --strict --verbose=2 bin/Ybub.app
 
-      - name: Remove quarantine attribute
-        run: sudo xattr -rd com.apple.quarantine "$APP_PATH"
-
-      - name: Create ZIP of the app
-        run: |
-          APP_NAME=$(basename "$APP_PATH")
-          ZIP_PATH="bin/${APP_NAME%.app}-${{ matrix.arch }}.zip"
-          zip -r "$ZIP_PATH" "$APP_PATH"
-          sudo xattr -rd com.apple.quarantine "$ZIP_PATH"
-          echo "Created zip: $ZIP_PATH"
+      - name: Archive macOS app
+        run: task darwin:archive
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
@@ -159,5 +185,8 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          body: |
+            macOS: universal build for Apple Silicon and Intel, requiring macOS 13.3+.
+            This CI artifact is ad-hoc signed and is not Apple-notarized. For trusted distribution, use a Developer ID certificate and the documented notarization workflow.
         env:
-          GITHUB_TOKEN: ${{ secrets.GH_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

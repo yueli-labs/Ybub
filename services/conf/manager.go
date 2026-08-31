@@ -1,94 +1,142 @@
 package conf
 
 import (
-	"encoding/json"
-	"errors"
-	"os"
-	"ybub/models"
-
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
+	"fmt"
 	"go.yaml.in/yaml/v4"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+	"ybub/internal/safefile"
+	"ybub/models"
 )
 
+type configData struct {
+	BackupDir string           `yaml:"backup_dir"`
+	Servers   []models.Server  `yaml:"servers"`
+	Projects  []models.Project `yaml:"projects"`
+}
+
+// ConfigManager owns the data. Readers receive copies; failed writes never publish changes.
 type ConfigManager struct {
-	path        string           `json:"-" yaml:"-"`                   // 配置路径
-	logger      zerolog.Logger   `json:"-" yaml:"-"`                   // 日志记录器
-	transaction Transaction      `json:"-" yaml:"-"`                   // 事务管理
-	BackupDir   string           `json:"backup_dir" yaml:"backup_dir"` // 备份储存路径
-	Servers     []models.Server  `json:"servers" yaml:"servers"`
-	Projects    []models.Project `json:"projects" yaml:"projects"`
+	mu        sync.RWMutex
+	path      string
+	data      configData
+	writeFile func(string, []byte) error
+}
+
+func New(path string) (*ConfigManager, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, err
+	}
+	for _, privateFile := range []string{path, path + ".bak"} {
+		if err := safefile.Restrict(privateFile); err != nil {
+			return nil, err
+		}
+	}
+	c := &ConfigManager{path: path, writeFile: safefile.Write}
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if err == nil {
+		// YAML also accepts the old JSON configuration format.
+		if err := yaml.Unmarshal(data, &c.data); err != nil {
+			return nil, fmt.Errorf("读取配置失败（可从 %s.bak 恢复）: %w", path, err)
+		}
+	}
+	c.data.BackupDir = resolveBackupDir(path, c.data.BackupDir)
+	if c.data.Servers == nil {
+		c.data.Servers = []models.Server{}
+	}
+	if c.data.Projects == nil {
+		c.data.Projects = []models.Project{}
+	}
+	if os.IsNotExist(err) {
+		if err := c.Save(); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
 }
 
 func (c *ConfigManager) Save() error {
-	c.logger.Debug().Str("path", c.path).Msg("开始保存配置文件")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.persist(c.data)
+}
 
-	data, err := yaml.Marshal(c)
-	if err != nil {
-		c.logger.Error().Err(err).Msg("配置序列化失败")
+func (c *ConfigManager) BackupDirectory() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.data.BackupDir
+}
+
+func (c *ConfigManager) KnownHostsPath() string {
+	return filepath.Join(filepath.Dir(c.path), "known_hosts")
+}
+
+func cloneTime(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+func cloneProject(p models.Project) models.Project {
+	p.LastBackup, p.NextBackup = cloneTime(p.LastBackup), cloneTime(p.NextBackup)
+	return p
+}
+func cloneServer(s models.Server) models.Server {
+	s.LastConnected = cloneTime(s.LastConnected)
+	return s
+}
+
+func (d configData) clone() configData {
+	result := configData{BackupDir: d.BackupDir, Servers: make([]models.Server, len(d.Servers)), Projects: make([]models.Project, len(d.Projects))}
+	for i, s := range d.Servers {
+		result.Servers[i] = cloneServer(s)
+	}
+	for i, p := range d.Projects {
+		result.Projects[i] = cloneProject(p)
+	}
+	return result
+}
+
+func (c *ConfigManager) change(edit func(*configData) error) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	next := c.data.clone()
+	if err := edit(&next); err != nil {
 		return err
 	}
-
-	if err := os.WriteFile(c.path, data, 0644); err != nil {
-		c.logger.Error().Err(err).Str("path", c.path).Msg("写入配置文件失败")
+	if err := c.persist(next); err != nil {
 		return err
 	}
-
-	c.logger.Info().Str("path", c.path).Msg("配置文件保存成功")
+	c.data = next
 	return nil
 }
 
-// 从文件读取配置
-func New(path string) (*ConfigManager, error) {
-	logger := log.With().Str("component", "ConfigManager").Logger()
-	logger.Info().Str("path", path).Msg("初始化配置管理器")
-
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		// 文件不存在：创建默认配置
-		logger.Warn().Str("path", path).Msg("配置文件不存在,创建默认配置")
-
-		cfg := &ConfigManager{
-			Servers:  []models.Server{},
-			Projects: []models.Project{},
-			logger:   logger,
-		}
-		cfg.BackupDir = "backups"
-		cfg.path = path
-
-		if err := cfg.Save(); err != nil {
-			logger.Error().Err(err).Msg("保存默认配置失败")
-			return nil, err
-		}
-
-		logger.Info().Msg("默认配置创建成功")
-		return cfg, nil
-	} else if err != nil {
-		logger.Error().Err(err).Str("path", path).Msg("读取配置文件失败")
-		return nil, err
+// Called only under the write lock. Preserve a valid previous snapshot before replacement.
+func (c *ConfigManager) persist(next configData) error {
+	data, err := yaml.Marshal(next)
+	if err != nil {
+		return err
 	}
-
-	var cfg ConfigManager
-	// 尝试 YAML 解析
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		logger.Warn().Err(err).Msg("YAML 解析失败,尝试 JSON 解析")
-		// 如果 YAML 解析失败，尝试 JSON
-		if err := json.Unmarshal(data, &cfg); err != nil {
-			logger.Error().Err(err).Msg("配置文件解析失败(YAML 和 JSON 均失败)")
-			return nil, err
+	if _, err := os.Stat(c.path); err == nil {
+		previous, err := yaml.Marshal(c.data)
+		if err != nil {
+			return err
 		}
-		logger.Info().Msg("使用 JSON 格式解析配置成功")
-	} else {
-		logger.Info().Msg("使用 YAML 格式解析配置成功")
+		if err := c.writeFile(c.path+".bak", previous); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
 	}
-
-	cfg.path = path
-	cfg.logger = logger
-
-	logger.Info().
-		Int("servers", len(cfg.Servers)).
-		Int("projects", len(cfg.Projects)).
-		Msg("配置加载完成")
-
-	return &cfg, nil
+	return c.writeFile(c.path, data)
 }

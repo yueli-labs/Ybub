@@ -3,79 +3,103 @@ version: '3'
 includes:
   common: ../Taskfile.yml
 
+vars:
+  MACOS_MIN_VERSION: '13.3'
+
 tasks:
   build:
-    summary: Creates a production build of the application
+    summary: Build macOS with native window controls
     deps:
-      - task: common:go:mod:tidy
       - task: common:build:frontend
         vars:
-          BUILD_FLAGS:
-            ref: .BUILD_FLAGS
-          PRODUCTION:
-            ref: .PRODUCTION
+          BUILD_FLAGS: '{{.BUILD_FLAGS}}'
+          PRODUCTION: '{{.PRODUCTION | default "false"}}'
       - task: common:generate:icons
     cmds:
-      - go build {{.BUILD_FLAGS}} -o {{.OUTPUT}}
+      - go build {{.BUILD_FLAGS}} -o "{{.OUTPUT}}"
     vars:
-      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-buildvcs=false -gcflags=all="-l"{{end}}'
-      DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
-      OUTPUT: '{{ .OUTPUT | default .DEFAULT_OUTPUT }}'
+      BUILD_FLAGS: '{{if eq .PRODUCTION "true"}}-tags production -trimpath -buildvcs=false -ldflags="-w -s"{{else}}-buildvcs=false{{end}}'
+      OUTPUT: '{{.OUTPUT | default (printf "%s/%s" .BIN_DIR .APP_NAME)}}'
     env:
       GOOS: darwin
-      CGO_ENABLED: 1
       GOARCH: '{{.ARCH | default ARCH}}'
-      CGO_CFLAGS: "-mmacosx-version-min=10.15"
-      CGO_LDFLAGS: "-mmacosx-version-min=10.15"
-      MACOSX_DEPLOYMENT_TARGET: "10.15"
-      PRODUCTION: '{{.PRODUCTION | default "false"}}'
+      CGO_ENABLED: '1'
+      CGO_CFLAGS: '-mmacosx-version-min={{.MACOS_MIN_VERSION}}'
+      CGO_LDFLAGS: '-mmacosx-version-min={{.MACOS_MIN_VERSION}}'
+      MACOSX_DEPLOYMENT_TARGET: '{{.MACOS_MIN_VERSION}}'
 
   build:universal:
-    summary: Builds darwin universal binary (arm64 + amd64)
-    deps:
-      - task: build
-        vars:
-          ARCH: amd64
-          OUTPUT: "{{.BIN_DIR}}/{{.APP_NAME}}-amd64"
+    summary: Build both macOS architectures sequentially to avoid shared frontend/bindings races
+    cmds:
       - task: build
         vars:
           ARCH: arm64
-          OUTPUT: "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
-    cmds:
-      - lipo -create -output "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
-      - rm "{{.BIN_DIR}}/{{.APP_NAME}}-amd64" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64"
-
-  package:
-    summary: Packages a production build of the application into a `.app` bundle
-    deps:
+          OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}-arm64'
+          PRODUCTION: '{{.PRODUCTION | default "true"}}'
       - task: build
         vars:
-          PRODUCTION: "true"
+          ARCH: amd64
+          OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}-amd64'
+          PRODUCTION: '{{.PRODUCTION | default "true"}}'
+      - lipo -create -output "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}-arm64" "{{.BIN_DIR}}/{{.APP_NAME}}-amd64"
+      - lipo "{{.BIN_DIR}}/{{.APP_NAME}}" -verify_arch arm64 x86_64
+
+  package:
+    summary: Package a native production app
     cmds:
+      - task: build
+        vars:
+          PRODUCTION: 'true'
       - task: create:app:bundle
 
   package:universal:
-    summary: Packages darwin universal binary (arm64 + amd64)
-    deps:
-      - task: build:universal
+    summary: Package a production app for Apple Silicon and Intel
     cmds:
+      - task: build:universal
+        vars:
+          PRODUCTION: 'true'
       - task: create:app:bundle
 
-
   create:app:bundle:
-    summary: Creates an `.app` bundle
+    summary: Assemble and verify an app bundle (ad-hoc signed unless MACOS_SIGN_IDENTITY is set)
     cmds:
-      - mkdir -p {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/{MacOS,Resources}
-      - cp build/darwin/icons.icns {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources
-      - cp {{.BIN_DIR}}/{{.APP_NAME}} {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS
-      - cp build/darwin/Info.plist {{.BIN_DIR}}/{{.APP_NAME}}.app/Contents
-      - codesign --force --deep --sign - {{.BIN_DIR}}/{{.APP_NAME}}.app
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources/icons.icns"
+      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/{{.APP_NAME}}"
+      - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Info.plist"
+      - /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable {{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Info.plist"
+      - plutil -lint "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Info.plist"
+      - |
+        if [ -n "$MACOS_SIGN_IDENTITY" ]; then
+          codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+        else
+          codesign --force --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+        fi
+      - codesign --verify --deep --strict --verbose=2 "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+
+  archive:
+    summary: Archive an existing app while preserving macOS metadata
+    cmds:
+      - ditto -c -k --sequesterRsrc --keepParent "{{.BIN_DIR}}/{{.APP_NAME}}.app" "{{.BIN_DIR}}/{{.APP_NAME}}-macos-{{.ARCH | default "universal"}}.zip"
+
+  notarize:
+    summary: Notarize an already Developer ID signed app using a local keychain profile
+    requires:
+      vars: [NOTARY_PROFILE]
+    cmds:
+      - ditto -c -k --sequesterRsrc --keepParent "{{.BIN_DIR}}/{{.APP_NAME}}.app" "{{.BIN_DIR}}/{{.APP_NAME}}-notarize.zip"
+      - xcrun notarytool submit "{{.BIN_DIR}}/{{.APP_NAME}}-notarize.zip" --keychain-profile "{{.NOTARY_PROFILE}}" --wait
+      - xcrun stapler staple "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - xcrun stapler validate "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - task: archive
 
   run:
+    summary: Run the development app bundle
     cmds:
-      - mkdir -p {{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/{MacOS,Resources}
-      - cp build/darwin/icons.icns {{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Resources
-      - cp {{.BIN_DIR}}/{{.APP_NAME}} {{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS
-      - cp build/darwin/Info.dev.plist {{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Info.plist
-      - codesign --force --deep --sign - {{.BIN_DIR}}/{{.APP_NAME}}.dev.app
-      - '{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}'
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Resources"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Resources/icons.icns"
+      - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}"
+      - cp build/darwin/Info.dev.plist "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Info.plist"
+      - /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable {{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Info.plist"
+      - codesign --force --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
+      - '"{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}"'

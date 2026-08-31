@@ -1,46 +1,42 @@
-<template>
-  <dialog :open="open" class="dialog">
-    <div class="dialog-body dialog-body-xl">
-      <div class="dialog-header">
-        <h3 class="dialog-title">命令执行结果</h3>
-        <button class="dialog-close" @click="$emit('close')">
-          <XIcon class="size-5" />
-        </button>
-      </div>
-
-      <div class="dialog-content">
-        <div
-          class="bg-black/90 rounded-lg p-4 font-mono text-sm text-green-400 max-h-[500px] overflow-auto">
-          <div class="text-blue-400 mb-2">$ {{ commandOutput.command }}</div>
-          <!-- 输出内容 -->
-          <div v-if="commandOutput.outputs.length > 0" class="ml-4 mt-1">
-            <div
-              v-for="(output, outputIndex) in commandOutput.outputs"
-              :key="outputIndex"
-              class="text-gray-300 whitespace-pre-wrap">
-              <div v-html="renderOutput(output)"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="dialog-footer">
-        <button class="btn btn-primary" @click="$emit('close')">关闭</button>
-      </div>
-    </div>
-  </dialog>
-</template>
-
 <script setup lang="ts">
 import type { DockerOutput } from '@/types'
-import { X as XIcon } from 'lucide-vue-next'
-
 import { renderOutput } from '@/utils'
-
-defineProps<{
-  open: boolean
-  commandOutput: DockerOutput
-}>()
-
-defineEmits(['close'])
+defineProps<{ open: boolean; commandOutput: DockerOutput }>()
+defineEmits<{ close: [] }>()
 </script>
+<template>
+  <UModal
+    :open="open"
+    title="命令执行结果"
+    :description="
+      commandOutput.status === 'working'
+        ? '正在执行远程命令…'
+        : commandOutput.status === 'error'
+          ? '执行失败'
+          : '命令已完成'
+    "
+    :ui="{ content: 'sm:max-w-3xl' }"
+    @update:open="
+      (value: boolean) => {
+        if (!value) $emit('close')
+      }
+    ">
+    <template #body
+      ><div
+        class="max-h-[60vh] overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-sm text-slate-200">
+        <div class="mb-3 break-all text-teal-400">$ {{ commandOutput.command }}</div>
+        <div
+          v-for="(line, index) in commandOutput.outputs"
+          :key="index"
+          class="whitespace-pre-wrap break-all"
+          v-html="renderOutput(line)" />
+        <UIcon
+          v-if="commandOutput.status === 'working'"
+          name="i-tabler-loader-2"
+          class="mt-3 size-4 animate-spin" /></div
+    ></template>
+    <template #footer
+      ><UButton color="neutral" variant="outline" @click="$emit('close')">关闭</UButton></template
+    >
+  </UModal>
+</template>

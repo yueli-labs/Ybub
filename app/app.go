@@ -19,6 +19,7 @@ type App struct {
 	app        *application.App
 	mainWindow *application.WebviewWindow
 	systray    *application.SystemTray
+	scheduler  *scheduler.SchedulerService
 	log        zerolog.Logger
 }
 
@@ -31,7 +32,10 @@ type Config struct {
 }
 
 func New(config Config) *App {
-	logger := initLogger()
+	logger, err := initLogger(config.ConfigPath)
+	if err != nil {
+		panic(err)
+	}
 	log.Info().
 		Str("appName", config.Name).
 		Str("description", config.Description).
@@ -48,10 +52,17 @@ func New(config Config) *App {
 			Handler: application.AssetFileServerFS(config.Assets),
 		},
 		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
-		SingleInstance: createSingleInstanceOptions(),
-		LogLevel:       slog.LevelError,
+		SingleInstance: createSingleInstanceOptions(func() {
+			current := application.Get()
+			if window, ok := current.Window.GetByName("main"); ok {
+				window.Show()
+				window.UnMinimise()
+				window.Focus()
+			}
+		}),
+		LogLevel: slog.LevelError,
 	})
 	log.Debug().Msg("Wails应用实例创建成功")
 
@@ -70,14 +81,17 @@ func New(config Config) *App {
 	wailsApp.RegisterService(application.NewService(serverService))
 	wailsApp.RegisterService(application.NewService(serviceCenter))
 
-	for _, project := range configService.Projects {
-		schedulerService.AddTask(project, serverService.BackupProjectData)
+	for _, project := range configService.ListProjects() {
+		if err := schedulerService.AddTask(project, serverService.BackupProjectData); err != nil {
+			log.Error().Err(err).Str("project", project.ID).Msg("无法加载备份计划")
+		}
 	}
 	schedulerService.Start()
 
 	app := &App{
-		app: wailsApp,
-		log: logger,
+		app:       wailsApp,
+		scheduler: schedulerService,
+		log:       logger,
 	}
 
 	// 初始化各个组件
@@ -85,6 +99,7 @@ func New(config Config) *App {
 
 	log.Debug().Msg("设置主窗口")
 	app.setupMainWindow()
+	app.setupApplicationMenu()
 
 	log.Debug().Msg("设置系统托盘")
 	app.setupSystemTray(config.IconFS)
@@ -98,19 +113,13 @@ func New(config Config) *App {
 
 func (a *App) Run() error {
 	a.log.Info().Msg("开始运行应用")
+	defer a.scheduler.ServiceShutdown()
 
 	err := a.app.Run()
 	if err != nil {
 		a.log.Error().Err(err).Msg("应用运行失败")
 		return err
 	}
-
-	log.Debug().Msg("设置上下文菜单")
-	a.setupContextMenu()
-
-	// 居中窗口
-	a.log.Debug().Msg("居中显示主窗口")
-	a.mainWindow.Center()
 
 	a.log.Info().Msg("应用运行成功")
 	return nil

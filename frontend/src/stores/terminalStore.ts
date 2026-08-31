@@ -1,10 +1,12 @@
 import type { TerminalLog } from '@/types'
+import { appendOutput } from '@/output'
 import { SSHService } from '@services/server'
 import { useServerStore } from './serverStore'
 import { Events } from '@wailsio/runtime'
 import { Event, SshCommandOutput } from '@models'
 
 export const useTerminalStore = defineStore('terminal', () => {
+  const toast = useToast()
   const serverStore = useServerStore()
 
   // 状态
@@ -16,39 +18,24 @@ export const useTerminalStore = defineStore('terminal', () => {
   const isExecuting = computed(() => terminalLogs.value.some((log) => log.isExecuting))
 
   // 初始化 - 监听 SSH 输出事件
+  let initialized = false
   const init = () => {
-    Events.On(Event.EventSshOutput, (event) => {
-      const message: SshCommandOutput = event.data[0]
-
-      const targetLog = computed(() =>
-        terminalLogs.value.find((l) => {
-          return l.commandId == message.commandId
-        }),
-      )
-
-      if (targetLog.value && targetLog.value.isExecuting) {
-        targetLog.value.outputs.push(message.line)
-      }
+    if (initialized) return
+    initialized = true
+    Events.On(Event.EventSshOutput, (event: { data: SshCommandOutput[] }) => {
+      const message = event.data[0]
+      const log = terminalLogs.value.find((item) => item.commandId === message.commandId)
+      if (log) appendOutput(log.outputs, message.line)
     })
-
-    Events.On(Event.EventSshComplete, (event) => {
-      const message: SshCommandOutput = event.data[0]
-
-      const targetLog = computed(() =>
-        terminalLogs.value.find((l) => {
-          return l.commandId == message.commandId
-        }),
-      )
-
-      if (targetLog.value) {
-        targetLog.value.isExecuting = false
-      }
+    Events.On(Event.EventSshComplete, (event: { data: SshCommandOutput[] }) => {
+      const log = terminalLogs.value.find((item) => item.commandId === event.data[0].commandId)
+      if (log) log.isExecuting = false
     })
   }
 
   // 执行命令
   const executeCommand = async () => {
-    if (!currentCommand.value.trim() || !serverStore.currentServer) return
+    if (!currentCommand.value.trim() || serverStore.currentServer?.status !== 'connected') return
     if (isExecuting.value) return
     const commandToExecute = currentCommand.value
     const d = new Date()
@@ -56,6 +43,8 @@ export const useTerminalStore = defineStore('terminal', () => {
     const id = d.getTime().toString()
 
     commandId.value = id
+    if (terminalLogs.value.length >= 50)
+      terminalLogs.value.splice(0, terminalLogs.value.length - 49)
 
     terminalLogs.value.push({
       commandId: id,
@@ -71,25 +60,30 @@ export const useTerminalStore = defineStore('terminal', () => {
     try {
       await SSHService.ExecCommandByServerID(serverStore.currentServerId, id, commandToExecute)
     } catch (error: any) {
-      toast.error(error)
+      const log = terminalLogs.value.find((log) => log.commandId === id)
+      if (log) {
+        log.isExecuting = false
+        appendOutput(log.outputs, String(error))
+      }
+      toast.add({ color: 'error', title: String(error) })
+    } finally {
+      const log = terminalLogs.value.find((item) => item.commandId === id)
+      if (log) log.isExecuting = false
     }
   }
 
   const stopCommand = async () => {
     try {
       await SSHService.StopCommand(commandId.value)
-      const log = terminalLogs.value.find((log) => log.commandId === commandId.value)
-      if (log) {
-        log.isExecuting = false
-      }
+      // Keep the UI busy until the backend has actually closed the operation.
     } catch (error: any) {
-      toast.error(error)
+      toast.add({ color: 'error', title: String(error) })
     }
   }
 
   // 清空终端
   const clearTerminal = () => {
-    terminalLogs.value = []
+    if (!isExecuting.value) terminalLogs.value = []
   }
 
   // 设置当前命令

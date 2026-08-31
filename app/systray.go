@@ -3,6 +3,7 @@ package app
 import (
 	"embed"
 	"log"
+	"runtime"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -20,12 +21,14 @@ func (a *App) setupSystemTray(iconFS embed.FS) {
 	systray := a.app.SystemTray.New()
 	// systray.SetLabel("YBub")
 	systray.SetIcon(iconBytes)
+	if runtime.GOOS == "darwin" {
+		systray.SetLabel("YBub")
+	}
 
 	// 设置点击事件
 	systray.OnClick(func() {
 		if a.mainWindow != nil {
-			a.mainWindow.Focus()
-			a.mainWindow.UnMinimise()
+			a.showMainWindow()
 		}
 	})
 	a.systray = systray
@@ -46,13 +49,11 @@ func (a *App) createTrayMenu() {
 	})
 
 	// 显示/隐藏菜单项
-	showItem := menu.Add("显示/隐藏")
-	showItem.SetTooltip("显示或隐藏主窗口")
+	showItem := menu.Add("显示 YBub")
+	showItem.SetTooltip("显示主窗口")
 	showItem.OnClick(func(*application.Context) {
 		if a.mainWindow != nil {
-			a.mainWindow.Focus()
-			a.mainWindow.Show()
-			a.mainWindow.UnMinimise()
+			a.showMainWindow()
 		}
 	})
 

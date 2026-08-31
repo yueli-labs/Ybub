@@ -1,7 +1,29 @@
 @import 'tailwindcss';
-@import 'tw-animate-css';
+@import '@nuxt/ui';
 
-@import './plugins.css';
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
 
-@import './base.css';
-@import './theme.css';
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-border-accented) transparent;
+}
+
+.wails-drag {
+  --wails-draggable: drag;
+  user-select: none;
+}

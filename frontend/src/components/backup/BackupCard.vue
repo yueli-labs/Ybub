@@ -1,89 +1,63 @@
-<template>
-  <div class="card card-hover p-4">
-    <div class="flex items-start justify-between mb-4">
-      <div class="flex items-center gap-2">
-        <DatabaseIcon class="size-5 text-primary" />
-        <h3 class="font-semibold">{{ project.name }}</h3>
-
-        <div class="text-muted-foreground text-sm">
-          {{
-            project.backupStatus === ProjectStatus.ProjectBackupStatusRunning
-              ? '运行中'
-              : project.backupStatus === ProjectStatus.ProjectBackupStatusError
-                ? '错误'
-                : '已停止'
-          }}
-        </div>
-        <div
-          class="rounded-full border-6 flex items-center justify-center"
-          :class="{
-            'border-green-500': project.backupStatus == ProjectStatus.ProjectBackupStatusRunning,
-            'border-red-500': project.backupStatus === ProjectStatus.ProjectBackupStatusError,
-            'border-gray-500': project.backupStatus === ProjectStatus.ProjectBackupStatusStopped,
-          }"></div>
-      </div>
-    </div>
-
-    <div class="space-y-2 text-sm text-muted-foreground mb-4">
-      <div class="flex items-center gap-2">
-        <ClockIcon class="size-4" />
-        <span>计划: {{ formatCron(project.schedule) }}</span>
-      </div>
-      <div v-if="project.dataPath" class="flex items-center gap-2">
-        <DatabaseIcon class="size-4" />
-        <span class="truncate">{{ project.dataPath }}</span>
-      </div>
-      <div v-if="project.lastBackup" class="flex items-center gap-2">
-        <CalendarCheckIcon class="size-4" />
-        <span>上次: {{ formatDate(project.lastBackup) }}</span>
-      </div>
-      <div
-        v-if="
-          project.nextBackup && project.backupStatus === ProjectStatus.ProjectBackupStatusRunning
-        "
-        class="flex items-center gap-2">
-        <CalendarIcon class="size-4" />
-        <span>下次: {{ formatDate(project.nextBackup) }}</span>
-      </div>
-    </div>
-
-    <div class="flex gap-2">
-      <button
-        class="btn btn-sm btn-primary flex-1"
-        @click="backupStore.runBackupNow(project)"
-        :disabled="serverStatus !== 'connected'">
-        <PlayIcon class="size-4" />
-        立即备份
-      </button>
-      <button class="btn btn-sm btn-outline" @click="backupStore.toggleBackupStatus(project)">
-        <component
-          :is="
-            project.backupStatus === ProjectStatus.ProjectBackupStatusRunning ? PauseIcon : PlayIcon
-          "
-          class="size-4" />
-        {{ project.backupStatus === ProjectStatus.ProjectBackupStatusRunning ? '暂停' : '启用' }}
-      </button>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import {
-  Database as DatabaseIcon,
-  Clock as ClockIcon,
-  Calendar as CalendarIcon,
-  CalendarCheck as CalendarCheckIcon,
-  Play as PlayIcon,
-  Pause as PauseIcon,
-} from 'lucide-vue-next'
-import { formatDate } from '@yuelioi/utils'
-import { ProjectStatus, type Project } from '@models'
-import { formatCron } from '@/utils'
-
-defineProps<{
-  project: Project
-  serverStatus: string
-}>()
-
-const backupStore = useBackupStore()
+import { formatDate, formatCron } from '@/utils'
+import type { Project } from '@models'
+const props = defineProps<{ project: Project; serverStatus: string; layout: 'grid' | 'list' }>()
+const backup = useBackupStore()
+const busy = ref(false)
+const running = computed(() => props.project.backupStatus === 'running')
+async function run(action: (project: Project) => Promise<unknown>) {
+  busy.value = true
+  try {
+    await action(props.project)
+  } catch {
+    /* Store reports errors. */
+  } finally {
+    busy.value = false
+  }
+}
 </script>
+<template>
+  <UCard :ui="{ body: layout === 'list' ? 'flex flex-wrap items-center gap-5' : 'space-y-5' }">
+    <div class="min-w-0 flex-1 space-y-2">
+      <div class="flex items-center gap-2">
+        <UIcon name="i-tabler-database" class="size-5 text-primary" />
+        <h3 class="font-semibold text-highlighted">{{ project.name }}</h3>
+        <UBadge
+          :color="running ? 'success' : project.backupStatus === 'error' ? 'error' : 'neutral'"
+          variant="subtle"
+          size="sm"
+          >{{
+            running ? '计划已启用' : project.backupStatus === 'error' ? '错误' : '已暂停'
+          }}</UBadge
+        >
+      </div>
+      <p class="text-sm text-muted">{{ formatCron(project.schedule) }}</p>
+      <p class="truncate text-xs text-muted" :title="project.dataPath">
+        {{ project.dataPath || '未配置数据目录' }}
+      </p>
+      <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+        <span>上次备份 · {{ formatDate(project.lastBackup) }}</span
+        ><span v-if="running">下次备份 · {{ formatDate(project.nextBackup) }}</span>
+      </div>
+    </div>
+    <p v-if="project.lastBackupError" class="text-sm text-error">
+      上次备份失败：{{ project.lastBackupError }}
+    </p>
+    <div class="flex gap-2">
+      <UButton
+        icon="i-tabler-download"
+        :disabled="serverStatus !== 'connected' || !project.dataPath"
+        :loading="busy || backup.active[project.id]"
+        @click="run(backup.runBackupNow)"
+        >立即备份</UButton
+      ><UButton
+        :icon="running ? 'i-tabler-player-pause' : 'i-tabler-player-play'"
+        color="neutral"
+        variant="outline"
+        :disabled="busy"
+        @click="run(backup.toggleBackupStatus)"
+        >{{ running ? '暂停' : '启用' }}</UButton
+      >
+    </div>
+  </UCard>
+</template>

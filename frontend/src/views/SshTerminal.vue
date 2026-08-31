@@ -1,227 +1,8 @@
-<template>
-  <div class="space-y-6 flex flex-col h-full overflow-hidden">
-    <div class="title-deco">
-      <h2>SSH 终端</h2>
-    </div>
-
-    <div v-if="!currentServer" class="card p-8 text-center">
-      <AlertCircleIcon class="size-12 text-muted-foreground mx-auto mb-4" />
-      <p class="text-muted-foreground">请先在左侧选择一个服务器</p>
-    </div>
-
-    <div v-else-if="currentServer.status !== 'connected'" class="card p-8 text-center">
-      <AlertCircleIcon class="size-12 text-muted-foreground mx-auto mb-4" />
-      <p class="text-muted-foreground mb-4">服务器未连接</p>
-      <button class="btn btn-sm btn-primary" @click="serverStore.connectServer(currentServer.id)">
-        连接服务器
-      </button>
-    </div>
-
-    <div v-else class="card p-4 flex-1 flex flex-col overflow-hidden">
-      <div class="flex gap-2 mb-4 flex-wrap">
-        <div class="flex items-center gap-2 px-3 py-2 bg-muted rounded-lg flex-1 min-w-[200px]">
-          <ServerIcon class="size-4 text-primary" />
-          <span class="text-sm">{{ currentServer.name }} ({{ currentServer.host }})</span>
-        </div>
-        <button
-          class="btn btn-outline btn-sm"
-          @click="showQuickCommands = !showQuickCommands"
-          title="常用命令">
-          <CommandIcon class="size-4" />
-          <span class="hidden sm:inline">常用命令</span>
-        </button>
-        <button class="btn btn-outline btn-sm" @click="showHistory = !showHistory" title="历史记录">
-          <HistoryIcon class="size-4" />
-          <span class="hidden sm:inline">历史</span>
-        </button>
-        <button
-          class="btn btn-outline btn-sm"
-          @click="terminalStore.clearTerminal"
-          title="清空终端">
-          <Trash2Icon class="size-4" />
-          <span class="hidden sm:inline">清空</span>
-        </button>
-        <label
-          for="autoScroll"
-          class="label select-none btn-sm btn btn-outline flex items-center cursor-pointer">
-          自动滚动
-          <input
-            type="checkbox"
-            id="autoScroll"
-            class="checkbox checkbox-primary checkbox-md"
-            v-model="autoScrollDown"
-            title="自动滚动" />
-        </label>
-      </div>
-
-      <!-- 常用命令面板 -->
-      <div v-if="showQuickCommands" class="mb-4 p-4 bg-muted rounded-lg">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-semibold">常用命令</h3>
-          <button class="btn btn-xs btn-primary" @click="showAddCommand = !showAddCommand">
-            <PlusIcon class="size-3" />
-            添加
-          </button>
-        </div>
-
-        <!-- 添加命令表单 -->
-        <div v-if="showAddCommand" class="mb-3 p-3 bg-background rounded border">
-          <div class="space-y-2">
-            <input
-              v-model="newCommandName"
-              placeholder="命令名称（如：查看进程）"
-              class="w-full px-2 py-1 text-sm border rounded"
-              @keyup.enter="handleAddQuickCommand" />
-            <input
-              v-model="newCommandValue"
-              placeholder="命令内容（如：ps aux）"
-              class="w-full px-2 py-1 text-sm border rounded"
-              @keyup.enter="handleAddQuickCommand" />
-            <div class="flex gap-2">
-              <button class="btn btn-xs btn-primary" @click="handleAddQuickCommand">确定</button>
-              <button class="btn btn-xs btn-outline" @click="showAddCommand = false">取消</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 命令列表 -->
-        <div class="flex flex-wrap gap-2">
-          <div
-            v-for="(cmd, index) in quickCommands"
-            :key="index"
-            class="group relative inline-flex items-center gap-1 px-3 py-1.5 bg-background hover:bg-primary/10 border rounded-lg cursor-pointer transition-colors text-sm">
-            <button @click="executeQuickCommand(cmd.command)" class="flex items-center gap-1.5">
-              <TerminalIcon class="size-3" />
-              <span>{{ cmd.name }}</span>
-            </button>
-            <button
-              @click="removeQuickCommand(index)"
-              class="opacity-0 group-hover:opacity-100 transition-opacity ml-1">
-              <XIcon class="size-3 text-red-500 hover:text-red-700" />
-            </button>
-          </div>
-          <div v-if="quickCommands.length === 0" class="text-sm text-muted-foreground">
-            暂无常用命令，点击"添加"按钮创建
-          </div>
-        </div>
-      </div>
-
-      <!-- 历史记录面板 -->
-      <div v-if="showHistory" class="mb-4 p-4 bg-muted rounded-lg max-h-[300px] overflow-auto">
-        <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-semibold">命令历史 ({{ commandHistory.length }})</h3>
-          <div class="flex gap-2">
-            <input
-              v-model="historySearch"
-              placeholder="搜索命令..."
-              class="px-2 py-1 text-sm border rounded w-48" />
-            <button class="btn btn-xs btn-outline" @click="clearHistory">
-              <Trash2Icon class="size-3" />
-              清空
-            </button>
-          </div>
-        </div>
-        <div class="space-y-1">
-          <div
-            v-for="(cmd, index) in filteredHistory"
-            :key="index"
-            @click="currentCommand = cmd"
-            class="flex items-center gap-2 px-3 py-2 bg-background hover:bg-primary/10 rounded cursor-pointer text-sm group">
-            <ClockIcon class="size-3 text-muted-foreground" />
-            <code class="flex-1 font-mono">{{ cmd }}</code>
-            <button
-              @click.stop="executeQuickCommand(cmd)"
-              class="opacity-0 group-hover:opacity-100 transition-opacity">
-              <PlayIcon class="size-3 text-primary" />
-            </button>
-          </div>
-          <div
-            v-if="filteredHistory.length === 0"
-            class="text-sm text-muted-foreground text-center py-4">
-            {{ historySearch ? '未找到匹配的命令' : '暂无历史记录' }}
-          </div>
-        </div>
-      </div>
-
-      <!-- 终端输出区域 -->
-      <div
-        ref="terminalOutput"
-        class="bg-black/90 rounded-lg flex-1 p-4 font-mono text-sm min-h-96 text-green-400 overflow-auto terminal-output"
-        @click="focusInput">
-        <!-- 历史命令及输出 -->
-        <div v-for="(log, index) in terminalLogs" :key="index" class="mb-3">
-          <!-- 命令行 -->
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-blue-400">{{ log.timestamp }}</span>
-            <span class="text-yellow-400"
-              >{{ currentServer.username }}@{{ currentServer.host }}</span
-            >
-            <span class="text-gray-400">$</span>
-            <span class="text-green-400">{{ log.command }}</span>
-          </div>
-
-          <!-- 输出内容 -->
-          <div v-if="log.outputs.length > 0" class="ml-4 mt-1">
-            <div
-              v-for="(output, outputIndex) in log.outputs"
-              :key="outputIndex"
-              class="text-gray-300 whitespace-pre-wrap">
-              <span v-html="renderOutput(output)"></span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 当前输入行 -->
-        <div class="flex items-center gap-2" v-if="!isExecuting">
-          <span class="text-blue-400">{{ currentTime }}</span>
-          <span class="text-yellow-400">{{ currentServer.username }}@{{ currentServer.host }}</span>
-          <span class="text-gray-400">$</span>
-          <input
-            ref="commandInput"
-            v-model="currentCommand"
-            @keydown="handleKeyDown"
-            @keyup.enter="handleExecuteCommand"
-            :disabled="isExecuting"
-            class="flex-1 bg-transparent outline-none text-green-400 disabled:opacity-50 disabled:cursor-not-allowed"
-            placeholder="输入命令 (↑↓ 历史记录, Tab 自动补全, Ctrl+C 中断)" />
-        </div>
-
-        <!-- 执行中提示 -->
-        <div v-else class="flex items-center gap-2 text-yellow-400 animate-pulse">
-          <LoaderIcon class="size-4 animate-spin" />
-          <span>命令执行中...</span>
-        </div>
-      </div>
-
-      <!-- 快捷键提示 -->
-      <div class="mt-2 flex gap-4 text-xs text-muted-foreground flex-wrap">
-        <span><kbd class="px-1.5 py-0.5 bg-muted rounded">↑↓</kbd> 历史记录</span>
-        <span><kbd class="px-1.5 py-0.5 bg-muted rounded">Tab</kbd> 自动补全</span>
-        <span><kbd class="px-1.5 py-0.5 bg-muted rounded">Ctrl+L</kbd> 清屏</span>
-        <span><kbd class="px-1.5 py-0.5 bg-muted rounded">Ctrl+C</kbd> 中断</span>
-        <span><kbd class="px-1.5 py-0.5 bg-muted rounded">Ctrl+K</kbd> 清空输入</span>
-      </div>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import {
-  Server as ServerIcon,
-  AlertCircle as AlertCircleIcon,
-  Terminal as TerminalIcon,
-  History as HistoryIcon,
-  Trash2 as Trash2Icon,
-  Plus as PlusIcon,
-  X as XIcon,
-  Command as CommandIcon,
-  Clock as ClockIcon,
-  Play as PlayIcon,
-  Loader as LoaderIcon,
-} from 'lucide-vue-next'
-import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, nextTick, onMounted } from 'vue'
 
 import { renderOutput } from '@/utils'
+import { useTerminalShortcut } from '@/composables/useTerminalShortcut'
 
 const serverStore = useServerStore()
 const terminalStore = useTerminalStore()
@@ -235,6 +16,7 @@ const commandInput = ref<HTMLInputElement>()
 // UI 状态
 const showQuickCommands = ref(false)
 const showHistory = ref(false)
+const showClearHistory = ref(false)
 const showAddCommand = ref(false)
 
 // 历史记录相关
@@ -255,24 +37,9 @@ const quickCommands = ref<Array<{ name: string; command: string }>>([
 const newCommandName = ref('')
 const newCommandValue = ref('')
 
-// 当前时间
-const currentTime = ref(new Date().toLocaleTimeString())
-const updateTime = () => {
-  currentTime.value = new Date().toLocaleTimeString()
-}
-
-let timeInterval: number | null = null
-
 onMounted(() => {
-  timeInterval = window.setInterval(updateTime, 1000)
   loadCommandHistory()
   loadQuickCommands()
-})
-
-onUnmounted(() => {
-  if (timeInterval) {
-    clearInterval(timeInterval)
-  }
 })
 
 // 是否有命令正在执行
@@ -296,7 +63,7 @@ const handleExecuteCommand = () => {
   if (currentCommand.value.trim() && !isExecuting.value) {
     // 添加到历史记录
     addToHistory(currentCommand.value.trim())
-    terminalStore.executeCommand()
+    void terminalStore.executeCommand()
     historyIndex.value = -1
     tempCommand.value = ''
   }
@@ -354,21 +121,13 @@ const handleKeyDown = (e: KeyboardEvent) => {
   }
 
   // Ctrl+L - 清屏
-  if (e.ctrlKey && e.key === 'l') {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'l' && !isExecuting.value) {
     e.preventDefault()
     terminalStore.clearTerminal()
   }
 
-  // Ctrl+C - 中断（清空当前输入）
-  if (e.ctrlKey && e.key === 'c') {
-    e.preventDefault()
-    currentCommand.value = ''
-    historyIndex.value = -1
-    tempCommand.value = ''
-  }
-
   // Ctrl+K - 清空输入
-  if (e.ctrlKey && e.key === 'k') {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault()
     currentCommand.value = ''
   }
@@ -418,7 +177,8 @@ const removeQuickCommand = (index: number) => {
 
 // 清空历史记录
 const clearHistory = () => {
-  if (confirm('确定要清空所有历史记录吗？')) {
+  {
+    showClearHistory.value = false
     commandHistory.value = []
     historyIndex.value = -1
     saveCommandHistory()
@@ -426,6 +186,11 @@ const clearHistory = () => {
 }
 
 // 聚焦输入框
+function selectHistory(command: string) {
+  currentCommand.value = command
+  focusInput()
+}
+
 const focusInput = () => {
   commandInput.value?.focus()
 }
@@ -484,13 +249,12 @@ const loadQuickCommands = () => {
 
 // 监听日志变化，自动滚动
 watch(
-  () => terminalLogs.value,
+  () => terminalLogs.value.map((log) => [log.commandId, log.outputs.length, log.outputs.at(-1)]),
   () => {
     if (autoScrollDown.value) {
       scrollToBottom()
     }
   },
-  { deep: true },
 )
 
 // 聚焦输入框
@@ -503,41 +267,200 @@ watch(
   },
 )
 
-onMounted(() => {
-  document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.key === 'c') {
-      e.preventDefault()
-      terminalStore.stopCommand()
-    }
-  })
-})
+async function connectServer() {
+  if (!currentServer.value) return
+  try {
+    await serverStore.connectServer(currentServer.value.id)
+  } catch {
+    /* Store reports errors. */
+  }
+}
+useTerminalShortcut(isExecuting, () => terminalStore.stopCommand())
 </script>
-
-<style scoped>
-.terminal-output {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(75, 85, 99, 0.5) transparent;
-}
-
-.terminal-output::-webkit-scrollbar {
-  width: 8px;
-}
-
-.terminal-output::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.terminal-output::-webkit-scrollbar-thumb {
-  background-color: rgba(75, 85, 99, 0.5);
-  border-radius: 4px;
-}
-
-.terminal-output::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(75, 85, 99, 0.7);
-}
-
-kbd {
-  font-family: monospace;
-  font-size: 0.85em;
-}
-</style>
+<template>
+  <div class="flex h-full min-h-0 flex-col gap-5">
+    <div>
+      <h1 class="text-2xl font-semibold text-highlighted">SSH 终端</h1>
+      <p class="mt-1 text-sm text-muted">执行远程命令，实时查看输出</p>
+    </div>
+    <UEmpty
+      v-if="!currentServer"
+      icon="i-tabler-terminal-2"
+      title="选择一台服务器"
+      description="在左侧选择已连接的服务器后开始使用终端。" />
+    <UEmpty
+      v-else-if="currentServer.status !== 'connected'"
+      icon="i-tabler-plug-off"
+      title="服务器尚未连接"
+      :actions="[
+        {
+          label: '连接服务器',
+          loading: currentServer.status === 'connecting',
+          onClick: connectServer,
+        },
+      ]" />
+    <template v-else>
+      <div class="flex flex-wrap items-center gap-2">
+        <UBadge color="success" variant="subtle" class="mr-auto" icon="i-tabler-server"
+          >{{ currentServer.name }} · {{ currentServer.host }}</UBadge
+        >
+        <UButton
+          icon="i-tabler-command"
+          color="neutral"
+          :variant="showQuickCommands ? 'soft' : 'outline'"
+          size="sm"
+          @click="showQuickCommands = !showQuickCommands"
+          >常用命令</UButton
+        >
+        <UButton
+          icon="i-tabler-history"
+          color="neutral"
+          :variant="showHistory ? 'soft' : 'outline'"
+          size="sm"
+          @click="showHistory = !showHistory"
+          >历史</UButton
+        >
+        <UButton
+          icon="i-tabler-trash"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :disabled="isExecuting"
+          @click="terminalStore.clearTerminal"
+          >清屏</UButton
+        >
+        <USwitch v-model="autoScrollDown" label="自动滚动" size="sm" />
+      </div>
+      <UCard v-if="showQuickCommands" :ui="{ body: 'space-y-3' }">
+        <div class="flex justify-between">
+          <h2 class="text-sm font-medium">常用命令</h2>
+          <UButton
+            icon="i-tabler-plus"
+            size="xs"
+            variant="soft"
+            @click="showAddCommand = !showAddCommand"
+            >添加</UButton
+          >
+        </div>
+        <form
+          v-if="showAddCommand"
+          class="flex flex-wrap gap-2"
+          @submit.prevent="handleAddQuickCommand">
+          <UInput
+            v-model="newCommandName"
+            aria-label="命令名称"
+            placeholder="命令名称"
+            required /><UInput
+            v-model="newCommandValue"
+            aria-label="命令内容"
+            placeholder="例如 ps aux"
+            class="flex-1"
+            required /><UButton type="submit" size="sm">保存</UButton>
+        </form>
+        <div class="flex flex-wrap gap-2">
+          <UFieldGroup v-for="(cmd, index) in quickCommands" :key="index"
+            ><UButton
+              color="neutral"
+              variant="subtle"
+              size="sm"
+              :disabled="isExecuting"
+              @click="executeQuickCommand(cmd.command)"
+              >{{ cmd.name }}</UButton
+            ><UButton
+              color="neutral"
+              variant="subtle"
+              size="sm"
+              icon="i-tabler-x"
+              :aria-label="`删除常用命令 ${cmd.name}`"
+              @click="removeQuickCommand(index)"
+          /></UFieldGroup>
+        </div>
+      </UCard>
+      <UCard v-if="showHistory" :ui="{ body: 'space-y-3' }">
+        <div class="flex items-center gap-2">
+          <h2 class="mr-auto text-sm font-medium">命令历史 · {{ commandHistory.length }}</h2>
+          <UInput
+            v-model="historySearch"
+            icon="i-tabler-search"
+            placeholder="搜索命令"
+            aria-label="搜索历史命令"
+            size="sm" /><UButton
+            color="error"
+            variant="ghost"
+            size="sm"
+            @click="showClearHistory = true"
+            >清空历史</UButton
+          >
+        </div>
+        <div class="max-h-40 space-y-1 overflow-auto">
+          <UButton
+            v-for="(cmd, index) in filteredHistory"
+            :key="index"
+            color="neutral"
+            variant="ghost"
+            block
+            class="justify-start font-mono"
+            :disabled="isExecuting"
+            @click="selectHistory(cmd)"
+            >{{ cmd }}</UButton
+          >
+          <p v-if="!filteredHistory.length" class="text-sm text-muted">暂无匹配记录</p>
+        </div>
+      </UCard>
+      <div
+        ref="terminalOutput"
+        tabindex="0"
+        aria-label="终端输出"
+        class="min-h-40 flex-1 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-5 font-mono text-sm text-slate-200"
+        @click="focusInput">
+        <p v-if="!terminalLogs.length" class="mb-5 text-slate-500">
+          连接已就绪。输入命令或选择常用命令。
+        </p>
+        <div v-for="log in terminalLogs" :key="log.commandId" class="mb-4">
+          <div class="flex flex-wrap gap-2">
+            <span class="text-slate-500">{{ log.timestamp }}</span
+            ><span class="text-teal-400">$</span><span class="break-all">{{ log.command }}</span>
+          </div>
+          <div
+            v-for="(output, index) in log.outputs"
+            :key="index"
+            class="mt-1 whitespace-pre-wrap break-all"
+            v-html="renderOutput(output)" />
+        </div>
+        <div v-if="!isExecuting" class="flex items-center gap-2">
+          <span class="text-teal-400">{{ currentServer.username }}@{{ currentServer.host }} $</span
+          ><input
+            ref="commandInput"
+            v-model="currentCommand"
+            aria-label="SSH 命令"
+            autocomplete="off"
+            spellcheck="false"
+            class="min-w-0 flex-1 bg-transparent text-slate-100 outline-none"
+            placeholder="输入命令…"
+            @keydown="handleKeyDown"
+            @keyup.enter="handleExecuteCommand" />
+        </div>
+        <div v-else class="flex items-center gap-3 text-amber-300">
+          <UIcon name="i-tabler-loader-2" class="size-4 animate-spin" /><span>命令执行中…</span
+          ><UButton
+            color="error"
+            variant="soft"
+            size="xs"
+            icon="i-tabler-player-stop"
+            @click.stop="terminalStore.stopCommand"
+            >中断</UButton
+          >
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-4 text-xs text-muted">
+        <span><UKbd>↑↓</UKbd> 历史</span><span><UKbd>Tab</UKbd> 补全</span
+        ><span><UKbd>Ctrl C</UKbd> 中断</span><span><UKbd>⌘ / Ctrl L</UKbd> 清屏</span>
+      </div>
+    </template>
+  </div>
+  <ConfirmDeleteDialog
+    v-model:open="showClearHistory"
+    title="清空命令历史？"
+    description="这会删除保存在本机的 SSH 命令历史。"
+    @confirm="clearHistory" />
+</template>

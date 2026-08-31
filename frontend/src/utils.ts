@@ -1,22 +1,32 @@
-import { formatDate } from '@yuelioi/utils'
+import { CronExpressionParser } from 'cron-parser'
 import cronstrue from 'cronstrue'
 import 'cronstrue/locales/zh_CN'
 
-export { formatDate }
+export function formatDate(value?: string | Date | null): string {
+  if (!value) return '尚无记录'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '尚无记录' : date.toLocaleString('zh-CN', { hour12: false })
+}
+
+export function validateSchedule(value: string): string | undefined {
+  if (value.trim().split(/\s+/).length !== 5) return '请输入五段 Cron 表达式'
+  try {
+    CronExpressionParser.parse(value)
+  } catch {
+    return 'Cron 表达式无效'
+  }
+}
 
 export function randomID(): string {
-  const charset = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-  let result = ''
-  for (let i = 0; i < 6; i++) {
-    const randomIndex = Math.floor(Math.random() * charset.length)
-    result += charset[randomIndex]
-  }
-  return result
+  return crypto.randomUUID()
 }
 
 export function formatCron(expr: string): string {
-  const text = cronstrue.toString(expr, { locale: 'zh_CN' })
-  return text
+  try {
+    return cronstrue.toString(expr, { locale: 'zh_CN' })
+  } catch {
+    return expr || '未设置'
+  }
 }
 
 import AnsiToHtml from 'ansi-to-html'
@@ -25,7 +35,7 @@ const ansi = new AnsiToHtml({
   fg: '#e5e7eb', // text-gray-200
   bg: '#0f172a', // slate-950
   newline: true,
-  escapeXML: false,
+  escapeXML: true,
   stream: false,
   colors: {
     0: '#1e293b', // black
@@ -49,8 +59,7 @@ const ansi = new AnsiToHtml({
 
 // 检测是否包含 ANSI 控制符
 function containsAnsi(str: string): boolean {
-  // \x1b == ESC
-  return /\x1b\[[0-9;]*m/.test(str)
+  return str.includes(String.fromCharCode(27) + '[')
 }
 
 // 转义 HTML（防止注入）

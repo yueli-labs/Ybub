@@ -2,92 +2,108 @@ package conf
 
 import (
 	"errors"
+	"github.com/robfig/cron/v3"
+	"slices"
+	"time"
 	"ybub/models"
 )
 
 func (c *ConfigManager) ListProjects() []models.Project {
-	c.logger.Debug().Int("count", len(c.Projects)).Msg("获取项目列表")
-	return c.Projects
-}
-
-func (c *ConfigManager) ListProjectsByServerID(serverID string) []models.Project {
-	var result []models.Project
-
-	for _, p := range c.Projects {
-		if p.ServerID == serverID {
-			result = append(result, p)
-		}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	result := make([]models.Project, len(c.data.Projects))
+	for i, p := range c.data.Projects {
+		result[i] = cloneProject(p)
 	}
-
-	c.logger.Debug().
-		Str("server_id", serverID).
-		Int("count", len(result)).
-		Msg("获取项目列表")
-
 	return result
 }
-
-// 前端请勿调用
-func (c *ConfigManager) CreateProject(p models.Project) error {
-	c.logger.Debug().Str("project_id", p.ID).Str("name", p.Name).Msg("添加项目")
-
-	if _, found := findIndexByID(c.Projects, p.ID, func(v models.Project) string { return v.ID }); found {
-		c.logger.Warn().Str("project_id", p.ID).Msg("项目 ID 已存在")
-		return errors.New("项目 ID 已存在")
+func (c *ConfigManager) ListProjectsByServerID(id string) []models.Project {
+	projects := c.ListProjects()
+	return slices.DeleteFunc(projects, func(p models.Project) bool { return p.ServerID != id })
+}
+func (c *ConfigManager) GetProject(id string) (*models.Project, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	i, ok := findIndexByID(c.data.Projects, id, func(p models.Project) string { return p.ID })
+	if !ok {
+		return nil, errors.New("项目不存在")
 	}
-
-	c.Projects = append(c.Projects, p)
-	if err := c.save(); err != nil {
+	p := cloneProject(c.data.Projects[i])
+	return &p, nil
+}
+func nextBackup(p *models.Project) error {
+	p.NextBackup = nil
+	if !p.EnableBackup {
+		return nil
+	}
+	schedule, err := cron.ParseStandard(p.Schedule)
+	if err != nil {
 		return err
 	}
-
-	c.logger.Info().Str("project_id", p.ID).Str("name", p.Name).Msg("项目添加成功")
+	if p.BackupStatus == models.ProjectBackupStatusRunning {
+		next := schedule.Next(time.Now())
+		p.NextBackup = &next
+	}
 	return nil
 }
-
-// 前端请勿调用
+func (c *ConfigManager) CreateProject(p models.Project) error {
+	return c.change(func(d *configData) error {
+		if p.ID == "" {
+			return errors.New("项目 ID 不能为空")
+		}
+		if _, ok := findIndexByID(d.Projects, p.ID, func(p models.Project) string { return p.ID }); ok {
+			return errors.New("项目 ID 已存在")
+		}
+		if _, ok := findIndexByID(d.Servers, p.ServerID, func(s models.Server) string { return s.ID }); !ok {
+			return errors.New("服务器不存在")
+		}
+		p.LastBackup = nil
+		p.LastBackupError = ""
+		if err := nextBackup(&p); err != nil {
+			return err
+		}
+		d.Projects = append(d.Projects, cloneProject(p))
+		return nil
+	})
+}
 func (c *ConfigManager) UpdateProject(p models.Project) error {
-	c.logger.Debug().Str("project_id", p.ID).Msg("更新项目")
-
-	if idx, found := findIndexByID(c.Projects, p.ID, func(v models.Project) string { return v.ID }); found {
-		c.Projects[idx] = p
-		if err := c.save(); err != nil {
+	return c.change(func(d *configData) error {
+		i, ok := findIndexByID(d.Projects, p.ID, func(p models.Project) string { return p.ID })
+		if !ok {
+			return errors.New("项目不存在")
+		}
+		// Runtime metadata is never overwritten by a stale editor payload.
+		p.ServerID = d.Projects[i].ServerID
+		p.LastBackup = cloneTime(d.Projects[i].LastBackup)
+		p.LastBackupError = d.Projects[i].LastBackupError
+		if err := nextBackup(&p); err != nil {
 			return err
 		}
-		c.logger.Info().Str("project_id", p.ID).Str("name", p.Name).Msg("项目更新成功")
+		d.Projects[i] = cloneProject(p)
 		return nil
-	}
-
-	c.logger.Warn().Str("project_id", p.ID).Msg("项目不存在")
-	return errors.New("项目不存在")
+	})
 }
-
-// 前端请勿调用
+func (c *ConfigManager) RecordBackup(id string, completed time.Time, failure string) error {
+	return c.change(func(d *configData) error {
+		i, ok := findIndexByID(d.Projects, id, func(p models.Project) string { return p.ID })
+		if !ok {
+			return errors.New("项目不存在")
+		}
+		p := &d.Projects[i]
+		p.LastBackupError = failure
+		if failure == "" {
+			p.LastBackup = &completed
+		}
+		return nextBackup(p)
+	})
+}
 func (c *ConfigManager) RemoveProject(id string) error {
-	c.logger.Debug().Str("project_id", id).Msg("删除项目")
-
-	if idx, found := findIndexByID(c.Projects, id, func(v models.Project) string { return v.ID }); found {
-		c.Projects = append(c.Projects[:idx], c.Projects[idx+1:]...)
-
-		if err := c.save(); err != nil {
-			return err
+	return c.change(func(d *configData) error {
+		i, ok := findIndexByID(d.Projects, id, func(p models.Project) string { return p.ID })
+		if !ok {
+			return errors.New("项目不存在")
 		}
-
-		c.logger.Info().
-			Str("project_id", id).
-			Msg("项目删除成功")
+		d.Projects = slices.Delete(d.Projects, i, i+1)
 		return nil
-	}
-
-	c.logger.Warn().Str("project_id", id).Msg("项目不存在")
-	return errors.New("项目不存在")
-}
-
-func (c *ConfigManager) GetProject(id string) (*models.Project, error) {
-	if idx, found := findIndexByID(c.Projects, id, func(v models.Project) string { return v.ID }); found {
-		c.logger.Debug().Str("project_id", id).Msg("获取项目信息")
-		return &c.Projects[idx], nil
-	}
-	c.logger.Warn().Str("project_id", id).Msg("项目不存在")
-	return nil, errors.New("项目不存在")
+	})
 }

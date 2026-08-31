@@ -1,8 +1,7 @@
 package servicecenter
 
 import (
-	"fmt"
-	"time"
+	"sync"
 	"ybub/models"
 	"ybub/services/conf"
 	"ybub/services/scheduler"
@@ -12,6 +11,7 @@ import (
 )
 
 type ServerCenter struct {
+	mu        sync.Mutex
 	conf      *conf.ConfigManager
 	ssh       *server.SSHService
 	scheduler *scheduler.SchedulerService
@@ -29,31 +29,36 @@ func New(conf *conf.ConfigManager,
 }
 
 func (sc *ServerCenter) CreateProjectWithScheduler(p models.Project) error {
-
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
 	if p.EnableBackup {
-		sc.scheduler.AddTask(p, sc.ssh.BackupProjectData)
+		if _, err := cron.ParseStandard(p.Schedule); err != nil {
+			return err
+		}
 	}
-	return sc.conf.CreateProject(p)
+	if err := sc.conf.CreateProject(p); err != nil {
+		return err
+	}
+	return sc.scheduler.AddTask(p, sc.ssh.BackupProjectData)
 }
 
 func (sc *ServerCenter) RemoveServer(id string) error {
 
-	sc.conf.Begin()
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
 	projects := sc.conf.ListProjectsByServerID(id)
-
-	for _, p := range projects {
-		if err := sc.conf.RemoveProject(p.ID); err != nil {
-			return err
-		}
-	}
 	if err := sc.conf.RemoveServer(id); err != nil {
 		return err
 	}
-
-	return sc.conf.Commit()
+	for _, p := range projects {
+		sc.scheduler.RemoveTask(p.ID)
+	}
+	return nil
 }
 
 func (sc *ServerCenter) RemoveProject(id string) (err error) {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
 	if err = sc.conf.RemoveProject(id); err != nil {
 		return err
 	}
@@ -62,46 +67,19 @@ func (sc *ServerCenter) RemoveProject(id string) (err error) {
 }
 
 func (sc *ServerCenter) UpdateProject(p models.Project) error {
-	oldProject, err := sc.conf.GetProject(p.ID)
-	if err != nil {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if p.EnableBackup {
+		if _, err := cron.ParseStandard(p.Schedule); err != nil {
+			return err
+		}
+	}
+	if err := sc.conf.UpdateProject(p); err != nil {
 		return err
 	}
-
-	if oldProject.EnableBackup && !p.EnableBackup {
-		sc.scheduler.RemoveTask(p.ID)
-	}
-
-	if p.EnableBackup && !oldProject.EnableBackup {
-		sc.scheduler.AddTask(p, sc.ssh.BackupProjectData)
-	}
-
-	if (p.EnableBackup && oldProject.EnableBackup) && p.Schedule != oldProject.Schedule {
-		sc.scheduler.RemoveTask(p.ID)
-		sc.scheduler.AddTask(p, sc.ssh.BackupProjectData)
-	}
-
-	sc.conf.UpdateProject(p)
-
-	return nil
+	return sc.scheduler.AddTask(p, sc.ssh.BackupProjectData)
 }
 
 func (sc *ServerCenter) BackupProjectManually(p models.Project) error {
-	err := sc.ssh.BackupProjectData(p)
-	if err != nil {
-		return err
-	}
-
-	if p.Schedule != "" {
-		schedule, err := cron.ParseStandard(p.Schedule)
-		if err != nil {
-			return fmt.Errorf("解析 cron 表达式失败: %w", err)
-		}
-		*p.NextBackup = schedule.Next(time.Now())
-	} else {
-		// 默认加一天
-		*p.NextBackup = time.Now().Add(24 * time.Hour)
-	}
-
-	*p.LastBackup = time.Now()
-	return sc.conf.UpdateProject(p)
+	return sc.ssh.BackupProjectData(p)
 }

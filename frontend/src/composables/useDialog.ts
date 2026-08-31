@@ -1,44 +1,19 @@
-import { reactive, computed } from 'vue'
-
-export function useDialog() {
-  const state = reactive({
-    open: false,
-    mode: 'create' as 'create' | 'update',
-    editingData: null as any,
-  })
-
-  // 计算初始表单数据
-  const initialData = computed(() => {
-    if (state.mode === 'update' && state.editingData) {
-      return { ...state.editingData }
-    }
-    return null
-  })
-
-  const openCreate = () => {
+export function useDialog<T extends object>() {
+  const state = reactive({ open: false, mode: 'create' as 'create' | 'update' })
+  const editingData = shallowRef<T | null>(null)
+  const initialData = computed(() => editingData.value)
+  function openCreate() {
     state.mode = 'create'
-    state.editingData = null
+    editingData.value = null
     state.open = true
   }
-
-  const openUpdate = (data: any) => {
+  function openUpdate(data: T) {
     state.mode = 'update'
-    state.editingData = data
+    editingData.value = data
     state.open = true
   }
-
-  const close = () => {
+  function close() {
     state.open = false
-    setTimeout(() => {
-      state.editingData = null
-    }, 300)
   }
-
-  return {
-    state,
-    initialData,
-    openCreate,
-    openUpdate,
-    close,
-  }
+  return { state, initialData, openCreate, openUpdate, close }
 }

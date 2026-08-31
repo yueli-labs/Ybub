@@ -4,6 +4,7 @@ import (
 	"embed"
 	"log"
 	"ybub/app"
+	"ybub/services/conf"
 )
 
 //go:embed all:frontend/dist
@@ -13,11 +14,15 @@ var assets embed.FS
 var iconFS embed.FS
 
 func main() {
+	configPath, err := conf.DefaultPath()
+	if err != nil {
+		log.Fatal(err)
+	}
 	// 配置应用
 	config := app.Config{
 		Name:        "ybub",
 		Description: "Docker Manager",
-		ConfigPath:  "ybub.yaml",
+		ConfigPath:  configPath,
 		Assets:      assets,
 		IconFS:      iconFS,
 	}

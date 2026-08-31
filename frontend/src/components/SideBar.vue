@@ -1,71 +1,63 @@
+<script setup lang="ts">
+import type { TabType } from '@/stores/appStore'
+const appStore = useAppStore()
+const serverStore = useServerStore()
+const tabs: { id: TabType; label: string; icon: string }[] = [
+  { id: 'servers', label: '服务器', icon: 'i-tabler-server' },
+  { id: 'projects', label: 'Docker 项目', icon: 'i-tabler-box' },
+  { id: 'backup', label: '备份管理', icon: 'i-tabler-database' },
+  { id: 'terminal', label: 'SSH 终端', icon: 'i-tabler-terminal-2' },
+]
+</script>
 <template>
-  <aside class="w-64 border-r border-border bg-card/30 p-4">
-    <nav class="space-y-2">
-      <button
+  <aside class="flex w-52 shrink-0 flex-col border-r border-default bg-muted/40 p-4 lg:w-60">
+    <p class="mb-3 px-2 text-xs font-medium tracking-widest text-dimmed">工作空间</p>
+    <nav class="space-y-1" aria-label="主导航">
+      <UButton
         v-for="tab in tabs"
         :key="tab.id"
-        @click="appStore.setActiveTab(tab.id)"
-        :class="[
-          'btn btn-ghost w-full justify-start gap-2',
-          activeTab === tab.id ? 'bg-accent text-accent-foreground' : '',
-        ]">
-        <component :is="tab.icon" class="size-5" />
-        <span>{{ tab.label }}</span>
-      </button>
+        :icon="tab.icon"
+        :label="tab.label"
+        block
+        class="justify-start"
+        :color="appStore.activeTab === tab.id ? 'primary' : 'neutral'"
+        :variant="appStore.activeTab === tab.id ? 'soft' : 'ghost'"
+        :aria-current="appStore.activeTab === tab.id ? 'page' : undefined"
+        @click="appStore.setActiveTab(tab.id)" />
     </nav>
-
-    <!-- 服务器列表 -->
-    <div v-if="servers.length > 0" class="design-2 mt-6 pt-6 border-t border-border">
-      <div class="text-xs font-medium text-muted-foreground mb-3 px-1">当前服务器</div>
-      <div class="space-y-1">
-        <button
-          v-for="server in servers"
-          :key="server.id"
-          @click="currentServerId = server.id"
-          :class="[
-            'w-full rounded-lg p-2.5 transition-all text-left flex items-center gap-2.5',
-            currentServerId === server.id
-              ? 'bg-primary/10 border border-primary/20'
-              : 'hover:bg-accent/10 border border-transparent',
-          ]">
-          <div
-            class="size-2 rounded-full flex-shrink-0"
-            :class="server.status === 'connected' ? 'bg-green-500' : 'bg-muted-foreground'" />
-          <div class="flex-1 min-w-0">
-            <div class="text-sm font-medium truncate">{{ server.name }}</div>
-          </div>
-          <Server
-            class="size-3.5 flex-shrink-0"
-            :class="currentServerId === server.id ? 'text-primary' : 'text-muted-foreground'" />
-        </button>
-      </div>
+    <USeparator class="my-5" />
+    <div class="mb-3 flex items-center justify-between px-2 text-xs text-muted">
+      <span>当前服务器</span><span>{{ serverStore.servers.length }}</span>
+    </div>
+    <div class="min-h-0 flex-1 space-y-1 overflow-auto">
+      <UButton
+        v-for="server in serverStore.servers"
+        :key="server.id"
+        block
+        color="neutral"
+        :variant="serverStore.currentServerId === server.id ? 'subtle' : 'ghost'"
+        class="justify-start"
+        @click="serverStore.setCurrentServer(server.id)">
+        <span
+          class="size-2 shrink-0 rounded-full"
+          :class="
+            server.status === 'connected'
+              ? 'bg-success'
+              : server.status === 'connecting'
+                ? 'bg-warning animate-pulse'
+                : 'bg-dimmed'
+          " />
+        <span class="truncate">{{ server.name }}</span>
+      </UButton>
+      <p v-if="!serverStore.servers.length" class="px-2 text-xs leading-6 text-dimmed">
+        添加服务器，开始管理你的项目。
+      </p>
+    </div>
+    <div class="mt-4 flex items-center gap-2 border-t border-default pt-4 text-xs text-muted">
+      <UIcon name="i-tabler-plug-connected" class="size-4" />{{
+        serverStore.connectedServers.length
+      }}
+      台服务器在线
     </div>
   </aside>
 </template>
-
-<script setup lang="ts">
-import type { Tab } from '@/types'
-import {
-  Server as ServerIcon,
-  FolderOpen as FolderOpenIcon,
-  Terminal as TerminalIcon,
-  Database as DatabaseIcon,
-  Server,
-} from 'lucide-vue-next'
-
-const appStore = useAppStore()
-const serverStore = useServerStore()
-
-const { servers } = storeToRefs(serverStore)
-const { activeTab } = storeToRefs(appStore)
-
-const { currentServerId } = storeToRefs(serverStore)
-
-// 标签配置
-const tabs: Tab[] = [
-  { id: 'servers', label: '服务器', icon: ServerIcon },
-  { id: 'projects', label: '项目', icon: FolderOpenIcon },
-  { id: 'backup', label: '备份管理', icon: DatabaseIcon },
-  { id: 'terminal', label: 'SSH 终端', icon: TerminalIcon },
-]
-</script>

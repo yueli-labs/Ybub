@@ -2,75 +2,62 @@ package conf
 
 import (
 	"errors"
+	"slices"
 	"ybub/models"
 )
 
 func (c *ConfigManager) ListServers() []models.Server {
-	c.logger.Debug().Int("count", len(c.Servers)).Msg("获取服务器列表")
-	return c.Servers
-}
-
-func (c *ConfigManager) CreateServer(s models.Server) error {
-	c.logger.Debug().Str("server_id", s.ID).Str("name", s.Name).Msg("添加服务器")
-
-	if _, found := findIndexByID(c.Servers, s.ID, func(v models.Server) string { return v.ID }); found {
-		c.logger.Warn().Str("server_id", s.ID).Msg("服务器 ID 已存在")
-		return errors.New("服务器 ID 已存在")
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	result := make([]models.Server, len(c.data.Servers))
+	for i, s := range c.data.Servers {
+		result[i] = cloneServer(s)
 	}
-
-	c.Servers = append(c.Servers, s)
-	if err := c.save(); err != nil {
-		return err
-	}
-
-	c.logger.Info().Str("server_id", s.ID).Str("name", s.Name).Msg("服务器添加成功")
-	return nil
+	return result
 }
-
-func (c *ConfigManager) UpdateServer(id string, s models.Server) error {
-	c.logger.Debug().Str("server_id", id).Msg("更新服务器")
-
-	if idx, found := findIndexByID(c.Servers, id, func(v models.Server) string { return v.ID }); found {
-		s.ID = id
-		c.Servers[idx] = s
-		if err := c.save(); err != nil {
-			return err
-		}
-		c.logger.Info().Str("server_id", id).Str("name", s.Name).Msg("服务器更新成功")
-		return nil
-	}
-
-	c.logger.Warn().Str("server_id", id).Msg("服务器不存在")
-	return errors.New("服务器不存在")
-}
-
-// 前端请勿调用
-func (c *ConfigManager) RemoveServer(id string) error {
-	c.logger.Debug().Str("server_id", id).Msg("删除服务器")
-
-	if idx, found := findIndexByID(c.Servers, id, func(v models.Server) string { return v.ID }); found {
-		// 删除服务器
-		c.Servers = append(c.Servers[:idx], c.Servers[idx+1:]...)
-
-		if err := c.save(); err != nil {
-			return err
-		}
-
-		c.logger.Info().
-			Str("server_id", id).
-			Msg("服务器删除成功")
-		return nil
-	}
-
-	c.logger.Warn().Str("server_id", id).Msg("服务器不存在")
-	return errors.New("服务器不存在")
-}
-
 func (c *ConfigManager) GetServer(id string) (*models.Server, error) {
-	if idx, found := findIndexByID(c.Servers, id, func(v models.Server) string { return v.ID }); found {
-		c.logger.Debug().Str("server_id", id).Msg("获取服务器信息")
-		return &c.Servers[idx], nil
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	i, ok := findIndexByID(c.data.Servers, id, func(s models.Server) string { return s.ID })
+	if !ok {
+		return nil, errors.New("服务器不存在")
 	}
-	c.logger.Warn().Str("server_id", id).Msg("服务器不存在")
-	return nil, errors.New("服务器不存在")
+	s := cloneServer(c.data.Servers[i])
+	return &s, nil
+}
+func (c *ConfigManager) CreateServer(s models.Server) error {
+	return c.change(func(d *configData) error {
+		if s.ID == "" {
+			return errors.New("服务器 ID 不能为空")
+		}
+		if _, ok := findIndexByID(d.Servers, s.ID, func(s models.Server) string { return s.ID }); ok {
+			return errors.New("服务器 ID 已存在")
+		}
+		d.Servers = append(d.Servers, cloneServer(s))
+		return nil
+	})
+}
+func (c *ConfigManager) UpdateServer(id string, s models.Server) error {
+	return c.change(func(d *configData) error {
+		i, ok := findIndexByID(d.Servers, id, func(s models.Server) string { return s.ID })
+		if !ok {
+			return errors.New("服务器不存在")
+		}
+		s.ID = id
+		d.Servers[i] = cloneServer(s)
+		return nil
+	})
+}
+
+// RemoveServer removes the server and all its projects in one durable change.
+func (c *ConfigManager) RemoveServer(id string) error {
+	return c.change(func(d *configData) error {
+		i, ok := findIndexByID(d.Servers, id, func(s models.Server) string { return s.ID })
+		if !ok {
+			return errors.New("服务器不存在")
+		}
+		d.Servers = slices.Delete(d.Servers, i, i+1)
+		d.Projects = slices.DeleteFunc(d.Projects, func(p models.Project) bool { return p.ServerID == id })
+		return nil
+	})
 }

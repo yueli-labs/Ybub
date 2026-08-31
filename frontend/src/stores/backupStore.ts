@@ -1,98 +1,65 @@
-import { BackupOutput, BackupProgress, Event, ProjectStatus, type Project } from '@models'
+import { ProjectStatus, type Project, type BackupOutput, Event } from '@models'
 import { ServerCenter } from '@services/service_center'
 import { Events } from '@wailsio/runtime'
 
-import parser from 'cron-parser'
-
 export const useBackupStore = defineStore('backup', () => {
-  const projectStore = useProjectStore()
-
-  const { projects } = storeToRefs(projectStore)
-
+  const toast = useToast()
+  const projects = useProjectStore()
+  const active = ref<Record<string, boolean>>({})
+  const manual = new Set<string>()
+  const recentManualFailures = new Map<string, number>()
+  let initialized = false
   const init = () => {
-    Events.On(Event.EventBackupProgress, (event) => {
-      const message: BackupProgress = event.data[0]
-    })
-
-    Events.On(Event.EventBackupComplete, async (event) => {
-      const message: BackupOutput = event.data[0]
-
-      const project = projectStore.getProjectById(message.projectId)
-      if (project) {
-        project.lastBackup = new Date()
-        let nextBackup = new Date(Date.now() + 86400000)
-
-        try {
-          const interval = parser.parse(project.schedule)
-          nextBackup = interval.next().toDate()
-        } catch (err) {
-          console.error('Cron 表达式解析错误:', err)
-        }
-        project.nextBackup = nextBackup
-        await ServerCenter.UpdateProject(project)
-        toast.success(`项目 ${project.name} 备份完成`)
+    if (initialized) return
+    initialized = true
+    Events.On(Event.EventBackupProgress, async (event: { data: BackupOutput[] }) => {
+      const message = event.data[0]
+      if (message.status === 'started') active.value[message.projectId] = true
+      if (message.status === 'failed') {
+        delete active.value[message.projectId]
+        const recentlyReported =
+          Date.now() - (recentManualFailures.get(message.projectId) ?? 0) < 5_000
+        if (!manual.has(message.projectId) && !recentlyReported)
+          toast.add({ title: '备份失败', description: message.message, color: 'error' })
+        await projects.refresh().catch(() => {})
       }
     })
-  }
-
-  // 立即执行备份
-  const runBackupNow = async (project: Project) => {
-    const currentProject = projects.value.find((b) => b.id === project.id)
-    if (!currentProject) return
-
-    try {
-      toast.info(`正在备份项目: ${currentProject.name}`)
-
-      await ServerCenter.BackupProjectManually(currentProject)
-
-      const currentTime = new Date()
-      let nextBackup = new Date(Date.now() + 86400000)
-
+    Events.On(Event.EventBackupComplete, async (event: { data: BackupOutput[] }) => {
+      const message = event.data[0]
+      delete active.value[message.projectId]
       try {
-        const interval = parser.parse(project.schedule)
-        nextBackup = interval.next().toDate()
-      } catch (err) {
-        console.error('Cron 表达式解析错误:', err)
+        await projects.refresh()
+      } catch (error) {
+        toast.add({ title: '读取备份状态失败', description: String(error), color: 'error' })
       }
-
-      // 更新最后备份时间
-      currentProject.lastBackup = currentTime
-      currentProject.nextBackup = nextBackup
-
-      toast.success(`项目 ${currentProject.name} 备份完成`)
-      return true
-    } catch (error: any) {
-      toast.error(`备份失败: ${error.message}`)
-      throw error
-    }
+      const project = projects.getProjectById(message.projectId)
+      toast.add({ title: `项目 ${project?.name ?? message.projectId} 备份完成`, color: 'success' })
+    })
   }
-
-  // 切换备份状态
-  const toggleBackupStatus = async (project: Project) => {
-    const currentProject = projects.value.find((b) => b.id === project.id)
-    if (!currentProject) return
-    const newStatus =
-      currentProject.backupStatus === ProjectStatus.ProjectBackupStatusRunning
-        ? ProjectStatus.ProjectStatusStopped
-        : ProjectStatus.ProjectBackupStatusRunning
+  const runBackupNow = async (project: Project) => {
+    if (active.value[project.id]) return
+    active.value[project.id] = true
+    manual.add(project.id)
+    recentManualFailures.delete(project.id)
     try {
-      await projectStore.updateProject(project.id, {
-        backupStatus: newStatus,
-      })
-      currentProject.backupStatus = newStatus
-
-      toast.success(
-        `项目 ${project.name} 自动备份已${newStatus === ProjectStatus.ProjectBackupStatusRunning ? '启用' : '暂停'}`,
-      )
-    } catch (error: any) {
-      toast.error('切换备份状态失败: ' + error.message)
+      await ServerCenter.BackupProjectManually(project)
+      await projects.refresh()
+    } catch (error) {
+      recentManualFailures.set(project.id, Date.now())
+      toast.add({ title: '备份失败', description: String(error), color: 'error' })
       throw error
+    } finally {
+      delete active.value[project.id]
+      manual.delete(project.id)
     }
   }
-
-  return {
-    runBackupNow,
-    toggleBackupStatus,
-    init,
+  const toggleBackupStatus = async (project: Project) => {
+    await projects.updateProject(project.id, {
+      backupStatus:
+        project.backupStatus === ProjectStatus.ProjectBackupStatusRunning
+          ? ProjectStatus.ProjectBackupStatusStopped
+          : ProjectStatus.ProjectBackupStatusRunning,
+    })
   }
+  return { init, active, runBackupNow, toggleBackupStatus }
 })
