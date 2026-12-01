@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+
 const app = useAppStore()
 const servers = useServerStore()
 const projects = useProjectStore()
@@ -53,15 +55,15 @@ useEventListener(window, 'keydown', (e) => {
 <template>
   <aside
     class="flex w-(--rail-width) shrink-0 flex-col border-r border-default bg-default px-3.25 pt-5.5"
-    aria-label="环境和项目">
+    :aria-label="tr('环境和项目')">
     <label
       class="flex h-[34px] items-center gap-1.75 rounded-[7px] border border-default bg-muted px-2 text-dimmed focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary"
       ><UIcon name="i-tabler-search" /><input
         ref="search"
         class="w-0 flex-1 bg-transparent text-[13px] text-default outline-none"
         v-model="term"
-        aria-label="搜索环境或项目"
-        placeholder="搜索环境或项目"
+        :aria-label="tr('搜索环境或项目')"
+        :placeholder="tr('搜索环境或项目')"
         @keydown.esc="term = ''" /><kbd
         class="whitespace-nowrap rounded-[3px] border border-default px-0.75 py-px font-mono text-[10px]"
         >{{ mac ? '⌘' : 'Ctrl' }} K</kbd
@@ -69,10 +71,10 @@ useEventListener(window, 'keydown', (e) => {
     >
     <div
       class="mt-5 mr-0.5 mb-2 ml-2 flex items-center justify-between text-[13px] font-semibold text-muted">
-      <h2>环境</h2>
+      <h2>{{ tr('环境') }}</h2>
       <UButton
         icon="i-tabler-plus"
-        aria-label="添加服务器"
+        :aria-label="tr('添加服务器')"
         color="neutral"
         variant="ghost"
         size="xs"
@@ -97,10 +99,10 @@ useEventListener(window, 'keydown', (e) => {
             :data-status="server.status"
             ><i class="size-[5px] rounded-full bg-current" />{{
               server.status === 'connected'
-                ? '已连接'
+                ? tr('已连接')
                 : server.status === 'connecting'
-                  ? '连接中'
-                  : '未连接'
+                  ? tr('连接中')
+                  : tr('未连接')
             }}</span
           >
         </button>
@@ -121,18 +123,19 @@ useEventListener(window, 'keydown', (e) => {
             v-if="!term"
             class="flex min-h-[37px] w-full items-center gap-2 rounded-md px-2 py-1.25 text-left leading-[1.4] hover:bg-muted hover:text-default text-[13px] text-dimmed"
             @click="addProject(server.id)">
-            <UIcon name="i-tabler-plus" />添加项目
+            <UIcon name="i-tabler-plus" />{{ tr('添加项目') }}
           </button>
         </div>
       </div>
       <p v-if="!groups.length" class="p-2 text-[13px] text-dimmed">
-        {{ term ? '没有匹配的环境或项目' : '尚未添加服务器' }}
+        {{ term ? tr('没有匹配的环境或项目') : tr('尚未添加服务器') }}
       </p>
     </div>
     <div
       class="flex items-center gap-2.25 border-t border-default px-1.25 py-3.5 text-[13px] text-dimmed">
       <UIcon name="i-tabler-network" /><span
-        >{{ servers.connectedServers.length }} / {{ servers.servers.length }} 台服务器已连接</span
+        >{{ servers.connectedServers.length }} / {{ servers.servers.length }}
+        {{ tr('台服务器已连接') }}</span
       >
     </div>
   </aside>

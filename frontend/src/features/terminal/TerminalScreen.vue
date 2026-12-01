@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { failureText, recoveryAdvice } from '@/failure'
+import { locale, tr } from '@/i18n'
+
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -44,13 +47,17 @@ function render() {
     const start = t.outputOffset ?? 0
     if (rendered !== t.id) {
       bytes +=
-        '\x1b[0m' + new Date(t.started).toLocaleTimeString() + '  $ ' + label(t.title) + '\r\n'
+        '\x1b[0m' +
+        new Date(t.started).toLocaleTimeString(locale.value) +
+        '  $ ' +
+        label(t.title) +
+        '\r\n'
       rendered = t.id
       consumed = 0
       completed = false
     }
     if (consumed < start) {
-      bytes += '\x18\x1b[0m\r\n[较早的终端输出已截断]\r\n'
+      bytes += '\x18\x1b[0m\r\n[' + tr('较早的终端输出已截断') + ']\r\n'
       consumed = start
     }
     const chunks = t.output ?? []
@@ -59,6 +66,8 @@ function render() {
     if (!activeTask(t) && !completed) {
       bytes += '\x1b[?1049l\x1b[?25h\x1b[0m\r\n'
       if (t.error) bytes += label(t.error) + '\r\n'
+      if (t.recovery)
+        bytes += label('[' + t.recovery.code + '] ' + recoveryAdvice(t.recovery)) + '\r\n'
       completed = true
     }
     if (bytes) {
@@ -83,7 +92,7 @@ function resize() {
   const job = active.value
   if (job)
     void desktop.ResizeTerminal(job, cols, rows).catch((e) => {
-      if (active.value === job) error.value = String(e)
+      if (active.value === job) error.value = failureText(e)
     })
 }
 function send(data: string) {
@@ -105,7 +114,7 @@ function send(data: string) {
       }
     })
     .catch((e) => {
-      if (active.value === job) error.value = String(e)
+      if (active.value === job) error.value = failureText(e)
     })
 }
 watch(() => props.tasks, render)
@@ -148,7 +157,7 @@ onBeforeUnmount(() => {
     class="flex min-h-0 min-w-0 flex-col p-3"
     @keydown.stop
     @click="!active && emit('idleClick')">
-    <div ref="host" class="min-h-0 min-w-0 flex-1" aria-label="SSH 终端屏幕" />
+    <div ref="host" class="min-h-0 min-w-0 flex-1" :aria-label="tr('SSH 终端屏幕')" />
     <p v-if="error" role="alert" class="text-sm text-error">{{ error }}</p>
   </div>
 </template>

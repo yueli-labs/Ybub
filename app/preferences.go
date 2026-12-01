@@ -3,10 +3,28 @@ package app
 import (
 	"errors"
 	"sync"
+	"ybub/internal/uilang"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"ybub/services/conf"
 )
+
+// SetMenuLanguage refreshes custom native menus and the language for subsequent dialogs.
+func (p *Preferences) SetMenuLanguage(locale string) error {
+	if locale != "zh-CN" && locale != "en" {
+		return errors.New("unsupported UI language")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	application.InvokeSync(func() {
+		uilang.SetEnglish(locale == "en")
+		p.desktop.setupApplicationMenu()
+		if p.desktop.systray != nil {
+			p.desktop.createTrayMenu()
+		}
+	})
+	return nil
+}
 
 // Preferences is bound to the local desktop window.
 type Preferences struct {

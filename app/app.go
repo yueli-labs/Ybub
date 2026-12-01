@@ -4,6 +4,7 @@ import (
 	"embed"
 	"log/slog"
 	"ybub/internal/agentbridge"
+	"ybub/internal/diagnostics"
 	"ybub/internal/tasks"
 	"ybub/services/conf"
 	"ybub/services/scheduler"
@@ -37,22 +38,20 @@ type Config struct {
 	IconFS      embed.FS
 }
 
-func New(config Config) *App {
-	logger, err := initLogger(config.ConfigPath)
-	if err != nil {
-		panic(err)
-	}
-	log.Info().
-		Str("appName", config.Name).
-		Str("description", config.Description).
-		Str("configPath", config.ConfigPath).
-		Msg("开始初始化应用")
+func startupFailure(native *application.App, logger zerolog.Logger, err error, title, advice string) *App {
+	native.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		dialog := native.Dialog.Error().SetTitle(title).SetMessage(err.Error() + "\n\n" + advice)
+		dialog.AddButton("退出 / Quit").SetAsDefault().OnClick(native.Quit)
+		dialog.Show()
+	})
+	return &App{app: native, log: logger}
+}
 
-	// 创建Wails应用
-	log.Debug().Msg("创建Wails应用实例")
+func New(config Config) *App {
 	wailsApp := application.New(application.Options{
-		Name:        config.Name,
-		Description: config.Description,
+		Name:         config.Name,
+		Description:  config.Description,
+		MarshalError: diagnostics.Marshal,
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(config.Assets),
 		},
@@ -69,17 +68,18 @@ func New(config Config) *App {
 		}),
 		LogLevel: slog.LevelError,
 	})
-	log.Debug().Msg("Wails应用实例创建成功")
+	logger, err := initLogger(config.ConfigPath)
+	if err != nil {
+		return startupFailure(wailsApp, zerolog.Nop(), err, "YBub 无法创建日志目录 / Cannot create log directory",
+			"请检查本机配置目录的写入权限和剩余空间，然后重新打开 YBub。\nCheck free space and write access in the local settings directory, then reopen YBub.")
+	}
+	log.Info().Str("appName", config.Name).Str("configPath", config.ConfigPath).Msg("开始初始化应用")
 
 	configService, err := conf.New(config.ConfigPath)
 	if err != nil {
 		logger.Error().Err(err).Msg("无法打开本地配置")
-		wailsApp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-			dialog := wailsApp.Dialog.Error().SetTitle("YBub 无法打开配置").SetMessage(err.Error() + "\n\n请检查配置文件和系统凭据库，处理后重新打开 YBub。")
-			dialog.AddButton("退出").SetAsDefault().OnClick(wailsApp.Quit)
-			dialog.Show()
-		})
-		return &App{app: wailsApp, log: logger}
+		return startupFailure(wailsApp, logger, err, "YBub 无法打开配置 / Cannot open settings",
+			"请检查配置文件和系统凭据库，处理后重新打开 YBub。\nCheck the config file and system credential store, then reopen YBub.")
 	}
 
 	schedulerService := scheduler.New()

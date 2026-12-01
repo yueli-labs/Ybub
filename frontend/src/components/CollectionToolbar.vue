@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+
 defineProps<{ placeholder: string }>()
 const search = defineModel<string>('search', { required: true })
 const view = defineModel<'grid' | 'list'>('view', { required: true })
@@ -18,7 +20,7 @@ const view = defineModel<'grid' | 'list'>('view', { required: true })
           size="xs"
           color="neutral"
           variant="ghost"
-          aria-label="清除搜索"
+          :aria-label="tr('清除搜索')"
           @click="search = ''"
       /></template>
     </UInput>
@@ -27,14 +29,14 @@ const view = defineModel<'grid' | 'list'>('view', { required: true })
         icon="i-tabler-layout-grid"
         :color="view === 'grid' ? 'primary' : 'neutral'"
         variant="subtle"
-        aria-label="网格视图"
+        :aria-label="tr('网格视图')"
         :aria-pressed="view === 'grid'"
         @click="view = 'grid'" />
       <UButton
         icon="i-tabler-list"
         :color="view === 'list' ? 'primary' : 'neutral'"
         variant="subtle"
-        aria-label="列表视图"
+        :aria-label="tr('列表视图')"
         :aria-pressed="view === 'list'"
         @click="view = 'list'" />
     </UFieldGroup>

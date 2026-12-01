@@ -22,7 +22,7 @@ Unicode true
 ## !define INFO_PROJECTNAME    "my-project" # Default "Ybub"
 ## !define INFO_COMPANYNAME    "Yueli Official" # Default "Yueli Official"
 ## !define INFO_PRODUCTNAME    "YBub Name" # Default "YBub"
-## !define INFO_PRODUCTVERSION "1.0.0"     # Default "0.1.0"
+## !define INFO_PRODUCTVERSION "1.0.0"     # Default "1.0.0"
 ## !define INFO_COPYRIGHT      "(c) Now, Yueli Official" # Default "© now, Yueli Official"
 ###
 ## !define PRODUCT_EXECUTABLE  "Application.exe"      # Default "${INFO_PROJECTNAME}.exe"

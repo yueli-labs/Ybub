@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
+
 import { desktop } from '@/desktop'
 import type { Server } from '@models'
 const props = defineProps<{ server: Server; projectCount: number; layout: 'grid' | 'list' }>()
@@ -24,7 +27,7 @@ async function checkCompose() {
     const version = await desktop.CheckCompose(props.server.id)
     if (current === generation) compose.value = 'Compose ' + version
   } catch (cause) {
-    if (current === generation) compose.value = String(cause)
+    if (current === generation) compose.value = failureText(cause)
   } finally {
     if (current === generation) checking.value = false
   }
@@ -51,11 +54,11 @@ async function connect() {
       </div>
     </div>
     <div class="flex items-center justify-between gap-3 text-sm text-muted">
-      <span>{{ projectCount }} 个项目</span>
+      <span>{{ projectCount }} {{ tr('个项目') }}</span>
       <UBadge
         :color="connected ? 'success' : connecting ? 'warning' : 'neutral'"
         variant="subtle"
-        >{{ connected ? '已连接' : connecting ? '连接中' : '未连接' }}</UBadge
+        >{{ connected ? tr('已连接') : connecting ? tr('连接中') : tr('未连接') }}</UBadge
       >
     </div>
     <p v-if="compose" class="break-words text-xs text-muted">{{ compose }}</p>
@@ -68,7 +71,7 @@ async function connect() {
         variant="outline"
         :loading="checking"
         @click="checkCompose"
-        >检查 Compose</UButton
+        >{{ tr('检查 Compose') }}</UButton
       >
       <UButton
         v-if="!connected"
@@ -76,7 +79,7 @@ async function connect() {
         :loading="connecting"
         size="sm"
         @click="connect"
-        >连接</UButton
+        >{{ tr('连接') }}</UButton
       >
       <UButton
         v-else
@@ -85,19 +88,19 @@ async function connect() {
         variant="subtle"
         size="sm"
         @click="store.disconnectServer(server.id)"
-        >断开</UButton
+        >{{ tr('断开') }}</UButton
       >
       <UButton
         icon="i-tabler-settings"
         color="neutral"
         variant="outline"
-        aria-label="编辑服务器"
+        :aria-label="tr('编辑服务器')"
         @click="$emit('edit')" />
       <UButton
         icon="i-tabler-trash"
         color="error"
         variant="ghost"
-        aria-label="删除服务器"
+        :aria-label="tr('删除服务器')"
         @click="$emit('remove')" />
     </div>
   </UCard>

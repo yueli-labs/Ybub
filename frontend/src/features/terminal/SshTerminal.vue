@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { serviceLabel, tr } from '@/i18n'
+
 import { computed, ref, watch, nextTick, onMounted } from 'vue'
 
 import TerminalScreen from './TerminalScreen.vue'
@@ -30,12 +32,12 @@ const historySearch = ref('')
 const tempCommand = ref('') // 临时保存当前输入
 
 // 常用命令
-const quickCommands = ref<Array<{ name: string; command: string }>>([
-  { name: '系统信息', command: 'uname -a' },
-  { name: '磁盘使用', command: 'df -h' },
-  { name: '内存使用', command: 'free -h' },
-  { name: '进程列表', command: 'ps aux | head -20' },
-  { name: '网络连接', command: 'netstat -tulpn' },
+const quickCommands = ref<Array<{ name: string; command: string; builtin?: boolean }>>([
+  { builtin: true, name: '系统信息', command: 'uname -a' },
+  { builtin: true, name: '磁盘使用', command: 'df -h' },
+  { builtin: true, name: '内存使用', command: 'free -h' },
+  { builtin: true, name: '进程列表', command: 'ps aux | head -20' },
+  { builtin: true, name: '网络连接', command: 'netstat -tulpn' },
 ])
 
 const newCommandName = ref('')
@@ -255,14 +257,14 @@ const targets = computed(() =>
 )
 const moreActions = computed(() => [
   {
-    label: '命令历史',
+    label: tr('命令历史'),
     icon: 'i-tabler-history',
     onSelect: () => {
       showHistory.value = !showHistory.value
     },
   },
   {
-    label: '清屏',
+    label: tr('清屏'),
     icon: 'i-tabler-clear-all',
     disabled: isExecuting.value,
     onSelect: () => terminalStore.clearTerminal(),
@@ -281,52 +283,52 @@ useTerminalShortcut(isExecuting, () => terminalStore.stopCommand())
 <template>
   <div class="flex h-full min-h-0 flex-col gap-5">
     <header class="flex items-center justify-between gap-4 flex-wrap">
-      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">SSH 终端</h1>
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted">{{ tr('SSH 终端') }}</h1>
       <div v-if="targets.length" class="inline-flex flex-wrap items-center gap-1.75">
-        <label class="text-[13px] text-muted" for="terminal-target">目标服务器</label>
+        <label class="text-[13px] text-muted" for="terminal-target">{{ tr('目标服务器') }}</label>
         <USelect
           id="terminal-target"
           class="min-w-52 max-w-[min(22rem,100%)]"
           icon="i-tabler-server-2"
           :model-value="serverStore.currentServerId || undefined"
           :items="targets"
-          placeholder="选择服务器"
+          :placeholder="tr('选择服务器')"
           @update:model-value="(id) => id && serverStore.setCurrentServer(id)" />
       </div>
     </header>
     <UEmpty
       v-if="!currentServer"
       icon="i-tabler-terminal-2"
-      title="选择一台服务器"
+      :title="tr('选择一台服务器')"
       :description="
-        targets.length ? '选择目标服务器后即可连接。' : '添加服务器后即可使用 SSH 终端。'
+        targets.length ? tr('选择目标服务器后即可连接。') : tr('添加服务器后即可使用 SSH 终端。')
       "
       :actions="
-        targets.length ? [] : [{ label: '添加服务器', onClick: () => app.create('server') }]
+        targets.length ? [] : [{ label: tr('添加服务器'), onClick: () => app.create('server') }]
       " />
     <UEmpty
       v-else-if="currentServer.status !== 'connected'"
       icon="i-tabler-plug-off"
-      title="服务器尚未连接"
+      :title="tr('服务器尚未连接')"
       :actions="[
         {
-          label: '连接服务器',
+          label: tr('连接服务器'),
           loading: currentServer.status === 'connecting',
           onClick: connectServer,
         },
       ]" />
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <UBadge color="success" variant="subtle" class="mr-auto" icon="i-tabler-server"
-          >已连接</UBadge
-        >
+        <UBadge color="success" variant="subtle" class="mr-auto" icon="i-tabler-server">{{
+          tr('已连接')
+        }}</UBadge>
         <UButton
           icon="i-tabler-command"
           color="neutral"
           :variant="showQuickCommands ? 'soft' : 'outline'"
           size="sm"
           @click="showQuickCommands = !showQuickCommands"
-          >常用命令</UButton
+          >{{ tr('常用命令') }}</UButton
         >
         <UDropdownMenu :items="moreActions">
           <UButton
@@ -334,21 +336,21 @@ useTerminalShortcut(isExecuting, () => terminalStore.stopCommand())
             color="neutral"
             variant="outline"
             size="sm"
-            aria-label="更多终端操作"
-            >更多</UButton
+            :aria-label="tr('更多终端操作')"
+            >{{ tr('更多') }}</UButton
           >
         </UDropdownMenu>
-        <USwitch v-model="autoScrollDown" label="自动滚动" size="sm" />
+        <USwitch v-model="autoScrollDown" :label="tr('自动滚动')" size="sm" />
       </div>
       <UCard v-if="showQuickCommands" :ui="{ body: 'space-y-3' }">
         <div class="flex justify-between">
-          <h2 class="text-sm font-medium">常用命令</h2>
+          <h2 class="text-sm font-medium">{{ tr('常用命令') }}</h2>
           <UButton
             icon="i-tabler-plus"
             size="xs"
             variant="soft"
             @click="showAddCommand = !showAddCommand"
-            >添加</UButton
+            >{{ tr('添加') }}</UButton
           >
         </div>
         <form
@@ -357,14 +359,14 @@ useTerminalShortcut(isExecuting, () => terminalStore.stopCommand())
           @submit.prevent="handleAddQuickCommand">
           <UInput
             v-model="newCommandName"
-            aria-label="命令名称"
-            placeholder="命令名称"
+            :aria-label="tr('命令名称')"
+            :placeholder="tr('命令名称')"
             required /><UInput
             v-model="newCommandValue"
-            aria-label="命令内容"
-            placeholder="例如 ps aux"
+            :aria-label="tr('命令内容')"
+            :placeholder="tr('例如 ps aux')"
             class="flex-1"
-            required /><UButton type="submit" size="sm">保存</UButton>
+            required /><UButton type="submit" size="sm">{{ tr('保存') }}</UButton>
         </form>
         <div class="flex flex-wrap gap-2">
           <UFieldGroup v-for="(cmd, index) in quickCommands" :key="index"
@@ -374,31 +376,35 @@ useTerminalShortcut(isExecuting, () => terminalStore.stopCommand())
               size="sm"
               :disabled="isExecuting"
               @click="executeQuickCommand(cmd.command)"
-              >{{ cmd.name }}</UButton
+              >{{ cmd.builtin ? serviceLabel(cmd.name) : cmd.name }}</UButton
             ><UButton
               color="neutral"
               variant="subtle"
               size="sm"
               icon="i-tabler-x"
-              :aria-label="`删除常用命令 ${cmd.name}`"
+              :aria-label="
+                tr('删除常用命令 {name}', { name: cmd.builtin ? serviceLabel(cmd.name) : cmd.name })
+              "
               @click="removeQuickCommand(index)"
           /></UFieldGroup>
         </div>
       </UCard>
       <UCard v-if="showHistory" :ui="{ body: 'space-y-3' }">
         <div class="flex items-center gap-2">
-          <h2 class="mr-auto text-sm font-medium">命令历史 · {{ commandHistory.length }}</h2>
+          <h2 class="mr-auto text-sm font-medium">
+            {{ tr('命令历史 ·') }} {{ commandHistory.length }}
+          </h2>
           <UInput
             v-model="historySearch"
             icon="i-tabler-search"
-            placeholder="搜索命令"
-            aria-label="搜索历史命令"
+            :placeholder="tr('搜索命令')"
+            :aria-label="tr('搜索历史命令')"
             size="sm" /><UButton
             color="error"
             variant="ghost"
             size="sm"
             @click="showClearHistory = true"
-            >清空历史</UButton
+            >{{ tr('清空历史') }}</UButton
           >
         </div>
         <div class="max-h-40 space-y-1 overflow-auto">
@@ -413,7 +419,7 @@ useTerminalShortcut(isExecuting, () => terminalStore.stopCommand())
             @click="selectHistory(cmd)"
             >{{ cmd }}</UButton
           >
-          <p v-if="!filteredHistory.length" class="text-sm text-muted">暂无匹配记录</p>
+          <p v-if="!filteredHistory.length" class="text-sm text-muted">{{ tr('暂无匹配记录') }}</p>
         </div>
       </UCard>
       <div
@@ -435,37 +441,39 @@ useTerminalShortcut(isExecuting, () => terminalStore.stopCommand())
             <input
               ref="commandInput"
               v-model="currentCommand"
-              aria-label="SSH 命令"
+              :aria-label="tr('SSH 命令')"
               autocomplete="off"
               spellcheck="false"
               class="min-w-0 flex-1 bg-transparent text-console-text outline-none"
-              placeholder="输入命令…"
+              :placeholder="tr('输入命令…')"
               @keydown="handleKeyDown"
               @keyup.enter="handleExecuteCommand" />
           </template>
           <template v-else>
             <UIcon name="i-tabler-terminal-2" class="text-console-prompt" />
-            <span class="mr-auto text-console-muted">命令运行中</span>
+            <span class="mr-auto text-console-muted">{{ tr('命令运行中') }}</span>
             <UButton
               color="error"
               variant="soft"
               size="xs"
               icon="i-tabler-player-stop"
               @click="terminalStore.stopCommand"
-              >中断</UButton
+              >{{ tr('中断') }}</UButton
             >
           </template>
         </div>
       </div>
       <div class="flex flex-wrap gap-4 text-xs text-muted">
-        <span><UKbd>↑↓</UKbd> 历史</span><span><UKbd>Tab</UKbd> 补全</span
-        ><span><UKbd>Ctrl C</UKbd> 中断</span><span><UKbd>⌘ / Ctrl L</UKbd> 清屏</span>
+        <span><UKbd>↑↓</UKbd> {{ tr('历史') }}</span
+        ><span><UKbd>Tab</UKbd> {{ tr('补全') }}</span
+        ><span><UKbd>Ctrl C</UKbd> {{ tr('中断') }}</span
+        ><span><UKbd>⌘ / Ctrl L</UKbd> {{ tr('清屏') }}</span>
       </div>
     </template>
   </div>
   <ConfirmDeleteDialog
     v-model:open="showClearHistory"
-    title="清空命令历史？"
-    description="这会删除保存在本机的 SSH 命令历史。"
+    :title="tr('清空命令历史？')"
+    :description="tr('这会删除保存在本机的 SSH 命令历史。')"
     @confirm="clearHistory" />
 </template>

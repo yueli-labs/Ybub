@@ -1,20 +1,26 @@
 <script setup lang="ts">
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
+
 import { Window } from '@wailsio/runtime'
 import logo from '@/assets/ybub.svg'
 const isMac = /Mac/.test(navigator.platform)
 const app = useAppStore()
-const tabs = [
-  { id: 'servers', label: '服务器', icon: 'i-tabler-server-2' },
-  { id: 'projects', label: '项目', icon: 'i-tabler-stack-2' },
-  { id: 'backup', label: '备份', icon: 'i-tabler-database' },
-  { id: 'terminal', label: '终端', icon: 'i-tabler-terminal-2' },
-] as const
+const tabs = computed(
+  () =>
+    [
+      { id: 'servers', label: tr('服务器'), icon: 'i-tabler-server-2' },
+      { id: 'projects', label: tr('项目'), icon: 'i-tabler-stack-2' },
+      { id: 'backup', label: tr('备份'), icon: 'i-tabler-database' },
+      { id: 'terminal', label: tr('终端'), icon: 'i-tabler-terminal-2' },
+    ] as const,
+)
 const toast = useToast()
 async function windowAction(action: () => Promise<unknown>) {
   try {
     await action()
   } catch (error) {
-    toast.add({ title: '窗口操作失败', description: String(error), color: 'error' })
+    toast.add({ title: tr('窗口操作失败'), description: failureText(error), color: 'error' })
   }
 }
 useEventListener(window, 'keydown', (event) => {
@@ -41,7 +47,7 @@ useEventListener(window, 'keydown', (event) => {
       <img :src="logo" alt="" width="32" height="32" draggable="false" />
       <strong>YBub</strong>
     </div>
-    <nav class="flex items-center gap-1" aria-label="主导航">
+    <nav class="flex items-center gap-1" :aria-label="tr('主导航')">
       <button
         v-for="tab in tabs"
         :key="tab.id"
@@ -58,7 +64,7 @@ useEventListener(window, 'keydown', (event) => {
       :class="isMac ? 'py-1.5' : 'py-1.75'"
       :aria-current="app.activeTab === 'settings' ? 'page' : undefined"
       @click="app.setActiveTab('settings')">
-      <UIcon name="i-tabler-settings" />设置
+      <UIcon name="i-tabler-settings" />{{ tr('设置') }}
     </button>
     <template v-if="!isMac">
       <USeparator orientation="vertical" class="h-5" />
@@ -66,19 +72,19 @@ useEventListener(window, 'keydown', (event) => {
         icon="i-tabler-minus"
         color="neutral"
         variant="ghost"
-        aria-label="最小化"
+        :aria-label="tr('最小化')"
         @click="windowAction(() => Window.Minimise())" />
       <UButton
         icon="i-tabler-maximize"
         color="neutral"
         variant="ghost"
-        aria-label="最大化或还原"
+        :aria-label="tr('最大化或还原')"
         @click="windowAction(() => Window.ToggleMaximise())" />
       <UButton
         icon="i-tabler-x"
         color="error"
         variant="ghost"
-        aria-label="收起窗口"
+        :aria-label="tr('收起窗口')"
         @click="windowAction(() => Window.Close())" />
     </template>
   </header>

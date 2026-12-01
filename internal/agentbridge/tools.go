@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"time"
+	"ybub/internal/diagnostics"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"ybub/internal/tasks"
@@ -59,6 +60,7 @@ type taskInfo struct {
 	SnapshotID string     `json:"snapshotId,omitempty"`
 }
 type taskDetail struct {
+	Recovery *models.Recovery `json:"recovery,omitempty"`
 	taskInfo
 	Observation *models.Observation `json:"observation,omitempty"`
 	Error       string              `json:"error,omitempty"`
@@ -74,7 +76,7 @@ func summary(t models.Task) taskInfo {
 func addTool[In, Out any](s *mcp.Server, name, description string, readOnly bool, run func(In) (Out, error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly}}, func(_ context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		out, err := run(in)
-		return nil, out, err
+		return nil, out, diagnostics.ToolError(err, name)
 	})
 }
 
@@ -125,12 +127,12 @@ func newServer(w *workspace.Workspace, jobs *tasks.Registry) *mcp.Server {
 		}
 		return result, nil
 	})
-	addTool(s, "get_task", "Get one project task's state, available service observation, failure reason or snapshot ID. Archived tasks keep their outcome and may have fewer details.", true, func(in taskInput) (taskDetail, error) {
+	addTool(s, "get_task", "Get one project task's state, available service observation, failure reason, recovery guidance or snapshot ID. Archived tasks keep their outcome and may have fewer details.", true, func(in taskInput) (taskDetail, error) {
 		t, ok := jobs.ProjectTask(in.TaskID)
 		if !ok {
 			return taskDetail{}, errors.New("项目任务不存在或已超出保留范围")
 		}
-		return taskDetail{taskInfo: summary(t), Observation: t.Observation, Error: t.Error}, nil
+		return taskDetail{taskInfo: summary(t), Recovery: t.Recovery, Observation: t.Observation, Error: t.Error}, nil
 	})
 	managementTools(s, w)
 	return s

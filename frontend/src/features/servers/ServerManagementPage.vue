@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+
 import ServerCard from './ServerCard.vue'
 import ServerDialog from './ServerDialog.vue'
 import type { Server } from '@models'
@@ -64,12 +66,12 @@ async function remove() {
   <div class="space-y-6">
     <div class="flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">服务器</h1>
-        <p class="mt-1 text-sm text-muted">管理 SSH 连接与远程工作环境</p>
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">{{ tr('服务器') }}</h1>
+        <p class="mt-1 text-sm text-muted">{{ tr('管理 SSH 连接与远程工作环境') }}</p>
       </div>
-      <UButton v-if="serverStore.servers.length" icon="i-tabler-plus" @click="dialog.openCreate"
-        >添加服务器</UButton
-      >
+      <UButton v-if="serverStore.servers.length" icon="i-tabler-plus" @click="dialog.openCreate">{{
+        tr('添加服务器')
+      }}</UButton>
     </div>
     <section
       v-if="!serverStore.servers.length"
@@ -80,23 +82,25 @@ async function remove() {
         <UIcon name="i-tabler-server-2" />
       </div>
       <div>
-        <h2 class="text-xl font-semibold tracking-tight text-highlighted">连接第一台服务器</h2>
+        <h2 class="text-xl font-semibold tracking-tight text-highlighted">
+          {{ tr('连接第一台服务器') }}
+        </h2>
         <p class="mt-2 mb-5 max-w-sm text-sm leading-6 text-muted">
-          保存 SSH 地址和登录方式，即可管理这台主机的 Compose 项目与备份。
+          {{ tr('保存 SSH 地址和登录方式，即可管理这台主机的 Compose 项目与备份。') }}
         </p>
-        <UButton icon="i-tabler-plus" @click="dialog.openCreate">添加服务器</UButton>
+        <UButton icon="i-tabler-plus" @click="dialog.openCreate">{{ tr('添加服务器') }}</UButton>
       </div>
     </section>
     <CollectionToolbar
       v-if="serverStore.servers.length"
       v-model:search="search"
       v-model:view="view"
-      placeholder="搜索服务器名称、主机地址或用户名" />
+      :placeholder="tr('搜索服务器名称、主机地址或用户名')" />
     <UEmpty
       v-if="serverStore.servers.length && !filtered.length"
       icon="i-tabler-search"
-      title="没有匹配的服务器"
-      description="试试其他名称、地址或用户名。" />
+      :title="tr('没有匹配的服务器')"
+      :description="tr('试试其他名称、地址或用户名。')" />
     <div
       v-else
       :class="
@@ -121,8 +125,8 @@ async function remove() {
     @save="save" />
   <ConfirmDeleteDialog
     v-model:open="showDelete"
-    :title="`删除服务器 ${deleteTarget?.name ?? ''}？`"
-    description="将删除本地服务器配置及其项目和备份计划。远程文件不会被删除。"
+    :title="tr('删除服务器 {name}？', { name: deleteTarget?.name ?? '' })"
+    :description="tr('将删除本地服务器配置及其项目和备份计划。远程文件不会被删除。')"
     :loading="deleting"
     @confirm="remove" />
 </template>

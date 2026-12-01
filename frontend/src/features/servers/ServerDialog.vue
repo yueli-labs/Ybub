@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+
 import type { Server } from '@models'
 import { createServerDraft } from '@/drafts'
 const props = defineProps<{
@@ -46,8 +48,8 @@ function save() {
 <template>
   <UModal
     :open="open"
-    :title="mode === 'create' ? '添加服务器' : '编辑服务器'"
-    description="使用密码或本机 SSH 私钥连接远程主机。"
+    :title="mode === 'create' ? tr('添加服务器') : tr('编辑服务器')"
+    :description="tr('使用密码或本机 SSH 私钥连接远程主机。')"
     :dismissible="!saving"
     @update:open="
       (value: boolean) => {
@@ -56,14 +58,19 @@ function save() {
     ">
     <template #body>
       <form id="server-form" class="space-y-4" @submit.prevent="save">
-        <UFormField label="服务器名称" required
-          ><UInput v-model="form.name" autofocus placeholder="生产环境" class="w-full" required
+        <UFormField :label="tr('服务器名称')" required
+          ><UInput
+            v-model="form.name"
+            autofocus
+            :placeholder="tr('生产环境')"
+            class="w-full"
+            required
         /></UFormField>
         <div class="grid grid-cols-[1fr_100px] gap-4">
-          <UFormField label="主机地址" required
+          <UFormField :label="tr('主机地址')" required
             ><UInput v-model="form.host" placeholder="192.168.1.100" class="w-full" required
           /></UFormField>
-          <UFormField label="SSH 端口" required
+          <UFormField :label="tr('SSH 端口')" required
             ><UInput
               v-model.number="form.port"
               type="number"
@@ -73,7 +80,7 @@ function save() {
               required
           /></UFormField>
         </div>
-        <UFormField label="用户名" required
+        <UFormField :label="tr('用户名')" required
           ><UInput
             v-model="form.username"
             autocomplete="username"
@@ -81,17 +88,17 @@ function save() {
             class="w-full"
             required
         /></UFormField>
-        <UFormField label="密码" description="密码存入本机系统凭据库。"
+        <UFormField :label="tr('密码')" :description="tr('密码存入本机系统凭据库。')"
           ><UInput
             v-model="form.password"
             type="password"
             autocomplete="new-password"
-            :placeholder="mode === 'update' ? '留空沿用该账户的密码' : '输入 SSH 密码'"
+            :placeholder="mode === 'update' ? tr('留空沿用该账户的密码') : tr('输入 SSH 密码')"
             class="w-full"
         /></UFormField>
         <UFormField
-          label="密钥文件"
-          description="本机私钥的完整路径，例如 /Users/you/.ssh/id_ed25519"
+          :label="tr('密钥文件')"
+          :description="tr('本机私钥的完整路径，例如 /Users/you/.ssh/id_ed25519')"
           ><UInput
             v-model="form.identityFile"
             icon="i-tabler-key"
@@ -102,10 +109,14 @@ function save() {
     </template>
     <template #footer
       ><div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" variant="outline" :disabled="saving" @click="emit('close')"
-          >取消</UButton
-        ><UButton type="submit" form="server-form" :disabled="!valid" :loading="saving"
-          >保存</UButton
+        <UButton color="neutral" variant="outline" :disabled="saving" @click="emit('close')">{{
+          tr('取消')
+        }}</UButton><UButton
+          type="submit"
+          form="server-form"
+          :disabled="!valid"
+          :loading="saving"
+          >{{ tr('保存') }}</UButton
         >
       </div></template
     >

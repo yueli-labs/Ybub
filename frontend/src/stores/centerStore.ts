@@ -1,3 +1,5 @@
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
 import { desktop } from '@/desktop'
 import { Server, type Project, ProjectStatus, ServerStatus } from '@models'
 
@@ -25,8 +27,8 @@ export const useCenterStore = defineStore('centerStore', () => {
       })
 
       return { ...newServer, password: undefined }
-    } catch (error: any) {
-      toast.add({ color: 'error', title: String('添加服务器失败: ' + error.message) })
+    } catch (error) {
+      toast.add({ color: 'error', title: tr('添加服务器失败'), description: failureText(error) })
       throw error
     }
   }
@@ -42,10 +44,13 @@ export const useCenterStore = defineStore('centerStore', () => {
     try {
       await projectStore.createProject(newProject)
 
-      toast.add({ color: 'success', title: String(`项目 ${newProject.name} 已添加`) })
+      toast.add({
+        color: 'success',
+        title: String(tr('项目 {name} 已添加', { name: newProject.name })),
+      })
       return newProject
-    } catch (error: any) {
-      toast.add({ color: 'error', title: String('添加项目失败: ' + error.message) })
+    } catch (error) {
+      toast.add({ color: 'error', title: tr('添加项目失败'), description: failureText(error) })
       throw error
     }
   }
@@ -56,9 +61,9 @@ export const useCenterStore = defineStore('centerStore', () => {
       await projectStore.removeServer(id)
       serverStore.forgetServer(id)
 
-      toast.add({ color: 'success', title: String('服务器已删除') })
-    } catch (error: any) {
-      toast.add({ color: 'error', title: String('删除服务器失败: ' + error.message) })
+      toast.add({ color: 'success', title: String(tr('服务器已删除')) })
+    } catch (error) {
+      toast.add({ color: 'error', title: tr('删除服务器失败'), description: failureText(error) })
       throw error
     }
   }
@@ -68,9 +73,9 @@ export const useCenterStore = defineStore('centerStore', () => {
     try {
       await projectStore.removeProject(id)
 
-      toast.add({ color: 'success', title: String('项目已删除') })
-    } catch (error: any) {
-      toast.add({ color: 'error', title: String('删除项目失败: ' + error.message) })
+      toast.add({ color: 'success', title: String(tr('项目已删除')) })
+    } catch (error) {
+      toast.add({ color: 'error', title: tr('删除项目失败'), description: failureText(error) })
       throw error
     }
   }

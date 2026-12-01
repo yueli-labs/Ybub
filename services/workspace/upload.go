@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"ybub/internal/diagnostics"
+	"ybub/internal/uilang"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"ybub/models"
@@ -23,7 +25,7 @@ func (w *Workspace) reviewUpload(ctx context.Context, projectID, digest string) 
 		return err
 	}
 	if plan.Digest != digest {
-		return errors.New("上传清单已变化，请重新预览")
+		return diagnostics.With("SYNC_REVIEW", errors.New("上传清单已变化，请重新预览"))
 	}
 	if len(plan.Changes) == 0 {
 		return errors.New("没有待上传的文件或目录")
@@ -48,21 +50,21 @@ func confirmUpload(ctx context.Context, p models.Project, s models.Server, plan 
 			}
 		}
 	}
-	summary := fmt.Sprintf("新增 %d 个文件，覆盖 %d 个文件，新建 %d 个目录。", added, overwritten, dirs)
-	first := fmt.Sprintf("本机来源\n%s\n\n服务器目标\n%s\n\n%s", plan.Local, target, summary)
+	summary := fmt.Sprintf(uilang.Text("新增 %d 个文件，覆盖 %d 个文件，新建 %d 个目录。", "Add %d files, overwrite %d files, create %d directories."), added, overwritten, dirs)
+	first := fmt.Sprintf(uilang.Text("本机来源\n%s\n\n服务器目标\n%s\n\n%s", "Local source\n%s\n\nServer destination\n%s\n\n%s"), plan.Local, target, summary)
 	reviewCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	if err := askUpload(reviewCtx, "核对上传目标（1/2）", first, "目标正确，继续"); err != nil {
+	if err := askUpload(reviewCtx, uilang.Text("核对上传目标（1/2）", "Review upload destination (1/2)"), first, uilang.Text("目标正确，继续", "Destination verified, continue")); err != nil {
 		return err
 	}
 	last := target + "\n\n" + summary
 	if len(examples) > 0 {
-		last += "\n将覆盖的路径\n" + strings.Join(examples, "\n")
+		last += uilang.Text("\n将覆盖的路径\n", "\nPaths to overwrite\n") + strings.Join(examples, "\n")
 		if overwritten > len(examples) {
-			last += fmt.Sprintf("\n另有 %d 个文件将被覆盖。", overwritten-len(examples))
+			last += fmt.Sprintf(uilang.Text("\n另有 %d 个文件将被覆盖。", "\n%d more files will be overwritten."), overwritten-len(examples))
 		}
 	}
-	return askUpload(reviewCtx, "确认写入服务器（2/2）", last, "确认上传")
+	return askUpload(reviewCtx, uilang.Text("确认写入服务器（2/2）", "Confirm write to server (2/2)"), last, uilang.Text("确认上传", "Confirm upload"))
 }
 
 func askUpload(ctx context.Context, title, message, accept string) error {
@@ -82,7 +84,7 @@ func askUpload(ctx context.Context, title, message, accept string) error {
 	window.Focus()
 	answer := make(chan bool, 1)
 	dialog := app.Dialog.Question().SetTitle(title).SetMessage(message).AttachToWindow(window)
-	dialog.AddButton("取消").SetAsCancel().SetAsDefault().OnClick(func() { answer <- false })
+	dialog.AddButton(uilang.Text("取消", "Cancel")).SetAsCancel().SetAsDefault().OnClick(func() { answer <- false })
 	dialog.AddButton(accept).OnClick(func() { answer <- true })
 	go dialog.Show()
 	select {

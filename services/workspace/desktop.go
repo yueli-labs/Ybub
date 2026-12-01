@@ -7,7 +7,9 @@ import (
 	"maps"
 	"strings"
 	"time"
+	"ybub/internal/diagnostics"
 	"ybub/internal/tasks"
+	"ybub/internal/uilang"
 	"ybub/models"
 	"ybub/services/server"
 
@@ -122,6 +124,7 @@ func (w *Workspace) ListProjects() []models.Project {
 	next := w.scheduler.NextRuns()
 	for i := range projects {
 		projects[i].NextBackup = nil
+		projects[i].LastBackupRecovery = diagnostics.Lookup(projects[i].LastBackupError)
 		if date, ok := next[projects[i].ID]; ok {
 			projects[i].NextBackup = &date
 		}
@@ -221,7 +224,12 @@ func (w *Workspace) ResizeTerminal(job string, cols, rows int) error {
 }
 func (w *Workspace) scheduleBackup(p models.Project) error {
 	_, err := w.startBackup(p.ID, "定时备份")
-	return err
+	if err == nil {
+		return nil
+	}
+	// Rejections occur before a task ID exists. Record a safe outcome on the backup card.
+	recordErr := w.conf.RecordBackup(p.ID, time.Now(), diagnostics.Describe(err, "backup").Code)
+	return errors.Join(err, recordErr)
 }
 func (w *Workspace) StartBackup(id string) (string, error) { return w.startBackup(id, "手动备份") }
 func (w *Workspace) startBackup(id, title string) (string, error) {
@@ -272,5 +280,5 @@ func (w *Workspace) CheckCompose(id string) (string, error) {
 }
 
 func (w *Workspace) ChooseSyncDirectory() (string, error) {
-	return application.Get().Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).SetTitle("选择本机同步目录").PromptForSingleSelection()
+	return application.Get().Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).SetTitle(uilang.Text("选择本机同步目录", "Choose local sync directory")).PromptForSingleSelection()
 }

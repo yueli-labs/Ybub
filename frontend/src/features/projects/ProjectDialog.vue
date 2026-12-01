@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
+
 import { ProjectStatus, type Project } from '@models'
 import { desktop } from '@/desktop'
 import { validateSchedule } from '@/utils'
@@ -18,11 +21,11 @@ const engine = ref('none')
 const recipient = ref('')
 const service = ref('')
 const databaseNames = ref('')
-const engines = [
-  { label: '关闭', value: 'none' },
+const engines = computed(() => [
+  { label: tr('关闭'), value: 'none' },
   { label: 'PostgreSQL', value: 'postgresql' },
   { label: 'Vaultwarden SQLite', value: 'vaultwarden-sqlite' },
-]
+])
 const names = computed(() =>
   databaseNames.value
     .trim()
@@ -39,12 +42,12 @@ const databaseSource = computed(() =>
       }
     : undefined,
 )
-const schedules = [
-  { label: '每天凌晨 2:00', value: '0 2 * * *' },
-  { label: '每周日凌晨 2:00', value: '0 2 * * 0' },
-  { label: '每月 1 日凌晨 2:00', value: '0 2 1 * *' },
-  { label: '自定义 Cron 表达式', value: 'custom' },
-]
+const schedules = computed(() => [
+  { label: tr('每天凌晨 2:00'), value: '0 2 * * *' },
+  { label: tr('每周日凌晨 2:00'), value: '0 2 * * 0' },
+  { label: tr('每月 1 日凌晨 2:00'), value: '0 2 1 * *' },
+  { label: tr('自定义 Cron 表达式'), value: 'custom' },
+])
 watch(
   () => props.open,
   (open) => {
@@ -54,7 +57,9 @@ watch(
     recipient.value = project.databaseBackup?.recipient ?? ''
     service.value = project.databaseBackup?.service ?? ''
     databaseNames.value = project.databaseBackup?.databases?.join(', ') ?? ''
-    preset.value = schedules.some((s) => s.value === project.schedule) ? project.schedule : 'custom'
+    preset.value = schedules.value.some((s) => s.value === project.schedule)
+      ? project.schedule
+      : 'custom'
   },
   { immediate: true },
 )
@@ -86,7 +91,7 @@ async function chooseLocal() {
     const path = await desktop.ChooseSyncDirectory()
     if (path) project.syncLocal = path
   } catch (e) {
-    toast.add({ title: '无法选择目录', description: String(e), color: 'error' })
+    toast.add({ title: tr('无法选择目录'), description: failureText(e), color: 'error' })
   }
 }
 function save() {
@@ -123,12 +128,12 @@ function save() {
     :open="open"
     :title="
       directories
-        ? '文件同步目录 · ' + project.name
+        ? tr('文件同步目录 · ') + project.name
         : mode === 'create'
-          ? '添加 Docker 项目'
-          : '编辑 Docker 项目'
+          ? tr('添加 Docker 项目')
+          : tr('编辑 Docker 项目')
     "
-    :description="`服务器：${serverName ?? '未选择'}`"
+    :description="tr('服务器：{name}', { name: serverName ?? tr('未选择') })"
     :dismissible="!saving"
     @update:open="
       (value: boolean) => {
@@ -140,47 +145,50 @@ function save() {
         <template v-if="!directories">
           <USwitch
             v-model="project.inspectOnly"
-            label="按名称接入已有部署"
-            description="按 Compose 项目名巡检，可单独选择数据库备份。" />
-          <UFormField :label="project.inspectOnly ? 'Compose 项目名' : '项目名称'" required
+            :label="tr('按名称接入已有部署')"
+            :description="tr('按 Compose 项目名巡检，可单独选择数据库备份。')" />
+          <UFormField :label="project.inspectOnly ? tr('Compose 项目名') : tr('项目名称')" required
             ><UInput
               v-model="project.name"
               autofocus
-              :placeholder="project.inspectOnly ? 'my-web-app' : '我的 Web 应用'"
+              :placeholder="project.inspectOnly ? 'my-web-app' : tr('我的 Web 应用')"
               :pattern="project.inspectOnly ? '[a-z0-9][a-z0-9_\\-]*' : undefined"
               class="w-full"
               required
           /></UFormField>
           <template v-if="project.inspectOnly">
-            <UFormField label="手动数据库备份"
+            <UFormField :label="tr('手动数据库备份')"
               ><USelect v-model="engine" :items="engines" class="w-full"
             /></UFormField>
             <UFormField
               v-if="engine !== 'none'"
-              label="恢复私钥路径"
-              description="留空使用此服务器的 SSH 私钥"
+              :label="tr('恢复私钥路径')"
+              :description="tr('留空使用此服务器的 SSH 私钥')"
               ><UInput v-model="project.recoveryKey" placeholder="~/.ssh/id_ed25519" class="w-full"
             /></UFormField>
-            <UFormField v-if="engine !== 'none'" label="Compose 数据库服务名" required
+            <UFormField v-if="engine !== 'none'" :label="tr('Compose 数据库服务名')" required
               ><UInput v-model="service" class="w-full" required
             /></UFormField>
             <UFormField
               v-if="engine !== 'none'"
-              label="备份加密公钥"
-              description="OpenSSH RSA 或 Ed25519 公钥；恢复时使用配对私钥。"
+              :label="tr('备份加密公钥')"
+              :description="tr('OpenSSH RSA 或 Ed25519 公钥；恢复时使用配对私钥。')"
               required>
               <UInput v-model="recipient" placeholder="ssh-ed25519 …" class="w-full" required />
             </UFormField>
             <UFormField
               v-if="engine === 'postgresql'"
-              label="要备份的逻辑库"
-              description="多个库名用逗号分隔"
+              :label="tr('要备份的逻辑库')"
+              :description="tr('多个库名用逗号分隔')"
               required
               ><UInput v-model="databaseNames" class="w-full" required
             /></UFormField>
           </template>
           <template v-else>
-            <UFormField label="项目路径" description="远程 docker-compose.yml 所在目录" required
+            <UFormField
+              :label="tr('项目路径')"
+              :description="tr('远程 docker-compose.yml 所在目录')"
+              required
               ><UInput
                 v-model="project.path"
                 placeholder="/home/user/my-app"
@@ -188,8 +196,8 @@ function save() {
                 required
             /></UFormField>
             <UFormField
-              label="数据目录"
-              description="填写备份产物或普通文件的目录。运行中的数据库应先导出。"
+              :label="tr('数据目录')"
+              :description="tr('填写备份产物或普通文件的目录。运行中的数据库应先导出。')"
               :required="project.enableBackup"
               ><UInput
                 v-model="project.dataPath"
@@ -200,16 +208,16 @@ function save() {
             <USeparator />
             <USwitch
               v-model="project.enableBackup"
-              label="启用自动备份"
-              description="应用运行时按照计划备份到本机" />
+              :label="tr('启用自动备份')"
+              :description="tr('应用运行时按照计划备份到本机')" />
             <template v-if="project.enableBackup">
-              <UFormField label="备份频率"
+              <UFormField :label="tr('备份频率')"
                 ><USelect v-model="preset" :items="schedules" class="w-full"
               /></UFormField>
               <UFormField
                 v-if="preset === 'custom'"
-                label="Cron 表达式"
-                description="五段格式：分 时 日 月 周（本机时区）"
+                :label="tr('Cron 表达式')"
+                :description="tr('五段格式：分 时 日 月 周（本机时区）')"
                 :error="scheduleError"
                 ><UInput v-model="project.schedule" placeholder="0 3 * * *" class="w-full"
               /></UFormField> </template
@@ -220,25 +228,25 @@ function save() {
           :open="!directories && !!project.syncLocal"
           class="space-y-3">
           <summary v-if="!directories" class="cursor-pointer text-sm font-medium">
-            文件同步目录
+            {{ tr('文件同步目录') }}
           </summary>
-          <UFormField label="本机目录"
+          <UFormField :label="tr('本机目录')"
             ><div class="flex gap-2">
               <UInput
                 v-model="project.syncLocal"
                 class="flex-1"
-                placeholder="选择或输入本机目录" /><UButton
+                :placeholder="tr('选择或输入本机目录')" /><UButton
                 type="button"
                 color="neutral"
                 variant="outline"
                 @click="chooseLocal"
-                >选择</UButton
+                >{{ tr('选择') }}</UButton
               >
             </div></UFormField
           >
           <UFormField
-            label="服务器目录"
-            description="填写存放图片或其他业务文件的目录。两端目录均需已存在。"
+            :label="tr('服务器目录')"
+            :description="tr('填写存放图片或其他业务文件的目录。两端目录均需已存在。')"
             ><UInput
               v-model="project.syncRemote"
               placeholder="/srv/gallery/data/images"
@@ -248,10 +256,14 @@ function save() {
     ></template>
     <template #footer
       ><div class="flex w-full justify-end gap-2">
-        <UButton color="neutral" variant="outline" :disabled="saving" @click="emit('close')"
-          >取消</UButton
-        ><UButton type="submit" form="project-form" :disabled="!valid" :loading="saving"
-          >保存</UButton
+        <UButton color="neutral" variant="outline" :disabled="saving" @click="emit('close')">{{
+          tr('取消')
+        }}</UButton><UButton
+          type="submit"
+          form="project-form"
+          :disabled="!valid"
+          :loading="saving"
+          >{{ tr('保存') }}</UButton
         >
       </div></template
     >

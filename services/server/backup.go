@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"ybub/internal/diagnostics"
 	"ybub/internal/snapshot"
 	"ybub/models"
 )
@@ -40,7 +41,7 @@ func (s *SSHService) Backup(ctx context.Context, request models.Project, progres
 	progress("开始备份 " + project.Name)
 	defer func() {
 		if result != nil {
-			if err := s.Config.RecordBackup(project.ID, time.Now(), result.Error()); err != nil {
+			if err := s.Config.RecordBackup(project.ID, time.Now(), diagnostics.Describe(result, "backup").Code); err != nil {
 				result = errors.Join(result, err)
 			}
 

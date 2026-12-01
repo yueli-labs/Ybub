@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+
 import { formatDate } from '@/utils'
-import { useTasks, taskStatus, activeTask } from './store'
+import { taskTitle, useTasks, taskStatus, activeTask } from './store'
 import TaskOutput from './TaskOutput.vue'
 const tasks = useTasks()
 const filter = ref<'all' | 'active'>('all')
@@ -11,29 +13,33 @@ const selected = computed(() => rows.value.find((t) => t.id === tasks.selected) 
   <div class="space-y-6">
     <header class="flex items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">任务记录</h1>
-        <p class="mt-1 text-sm text-muted">最近 64 次项目操作、SSH 命令与备份</p>
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted">{{ tr('任务记录') }}</h1>
+        <p class="mt-1 text-sm text-muted">{{ tr('最近 64 次项目操作、SSH 命令与备份') }}</p>
       </div>
-      <UButton icon="i-tabler-refresh" color="neutral" variant="outline" @click="tasks.refresh()"
-        >刷新</UButton
-      >
+      <UButton icon="i-tabler-refresh" color="neutral" variant="outline" @click="tasks.refresh()">{{
+        tr('刷新')
+      }}</UButton>
     </header>
-    <UAlert v-if="tasks.error" title="读取任务失败" :description="tasks.error" color="error" />
+    <UAlert
+      v-if="tasks.error"
+      :title="tr('读取任务失败')"
+      :description="tasks.error"
+      color="error" />
     <div class="flex gap-2">
       <UButton size="sm" :variant="filter === 'all' ? 'soft' : 'ghost'" @click="filter = 'all'"
-        >全部 {{ tasks.items.length }}</UButton
+        >{{ tr('全部') }} {{ tasks.items.length }}</UButton
       ><UButton
         size="sm"
         :variant="filter === 'active' ? 'soft' : 'ghost'"
         @click="filter = 'active'"
-        >执行中 {{ tasks.items.filter(activeTask).length }}</UButton
+        >{{ tr('执行中') }} {{ tasks.items.filter(activeTask).length }}</UButton
       >
     </div>
     <UEmpty
       v-if="!rows.length"
       icon="i-tabler-activity"
-      :title="filter === 'active' ? '当前没有执行中的任务' : '还没有任务记录'"
-      description="执行项目操作或开始备份后，可在这里查看结果。" />
+      :title="filter === 'active' ? tr('当前没有执行中的任务') : tr('还没有任务记录')"
+      :description="tr('执行项目操作或开始备份后，可在这里查看结果。')" />
     <div v-else class="grid items-start gap-5 xl:grid-cols-[minmax(260px,2fr)_minmax(0,3fr)]">
       <div class="overflow-hidden rounded-xl border border-default bg-default">
         <button
@@ -45,7 +51,7 @@ const selected = computed(() => rows.value.find((t) => t.id === tasks.selected) 
           <UIcon
             :name="task.kind === 'backup' ? 'i-tabler-database' : 'i-tabler-terminal-2'"
             class="size-5 shrink-0 text-primary" /><span class="min-w-0 flex-1"
-            ><strong class="block truncate">{{ task.title }}</strong
+            ><strong class="block truncate">{{ taskTitle(task) }}</strong
             ><small class="text-xs text-muted"
               >{{ task.target }} · {{ formatDate(task.started) }}</small
             ></span

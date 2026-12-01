@@ -1,3 +1,5 @@
+import { failureText, recoveryAdvice } from '@/failure'
+import { serviceLabel, tr } from '@/i18n'
 import type { Task, Observation } from '@models'
 import { applyTaskChanges } from './changes'
 import { desktop, Events } from '@/desktop'
@@ -5,15 +7,21 @@ import { desktop, Events } from '@/desktop'
 export function activeTask(task: Task) {
   return task.state === 'running' || task.state === 'cancelling'
 }
+export function taskTitle(task: Task) {
+  if (task.kind === 'ssh' && !task.archived) return task.title
+  if (task.kind === 'restore' && task.title.startsWith('恢复数据库 '))
+    return tr('恢复数据库 {name}', { name: task.title.slice('恢复数据库 '.length) })
+  return serviceLabel(task.title)
+}
 export function taskStatus(state: string) {
   const labels: Record<string, string> = {
-    running: '执行中',
-    cancelling: '正在取消',
-    success: '已完成',
-    failed: '失败',
-    cancelled: '已取消',
-    timeout: '已超时',
-    interrupted: '中断待核实',
+    running: tr('执行中'),
+    cancelling: tr('正在取消'),
+    success: tr('已完成'),
+    failed: tr('失败'),
+    cancelled: tr('已取消'),
+    timeout: tr('已超时'),
+    interrupted: tr('中断待核实'),
   }
   return labels[state] ?? state
 }
@@ -45,7 +53,9 @@ export const useTasks = defineStore('tasks', () => {
           if (revision || previous)
             toast.add({
               title: task.target + ' · ' + taskStatus(task.state),
-              description: task.error || task.title,
+              description: task.recovery
+                ? recoveryAdvice(task.recovery)
+                : task.error || taskTitle(task),
               color: task.state === 'success' ? 'success' : 'warning',
             })
         }
@@ -62,7 +72,7 @@ export const useTasks = defineStore('tasks', () => {
     if (!pending)
       pending = readChanges()
         .catch((cause) => {
-          error.value = String(cause)
+          error.value = failureText(cause)
         })
         .finally(() => {
           pending = undefined
@@ -82,7 +92,7 @@ export const useTasks = defineStore('tasks', () => {
       await refresh()
       return id
     } catch (cause) {
-      toast.add({ title: '任务未能启动', description: String(cause), color: 'error' })
+      toast.add({ title: tr('任务未能启动'), description: failureText(cause), color: 'error' })
       return ''
     }
   }
@@ -91,7 +101,7 @@ export const useTasks = defineStore('tasks', () => {
       await desktop.CancelTask(id)
       await refresh()
     } catch (cause) {
-      toast.add({ title: '取消任务失败', description: String(cause), color: 'error' })
+      toast.add({ title: tr('取消任务失败'), description: failureText(cause), color: 'error' })
     }
   }
   return { items, observations, selected, error, refresh, start, cancel }

@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import { failureText } from '@/failure'
+import { locale, tr } from '@/i18n'
+
 import { useTasks } from '@/features/tasks/store'
 import '../bindings/events'
-import { zh_cn } from '@nuxt/ui/locale'
+import { Preferences } from '@/desktop'
+import { en, zh_cn } from '@nuxt/ui/locale'
 const ServerManagementPage = defineAsyncComponent(
   () => import('@/features/servers/ServerManagementPage.vue'),
 )
@@ -20,6 +24,20 @@ const toast = useToast()
 const documentArea = useTemplateRef<HTMLElement>('documentArea')
 const loading = ref(true)
 const initError = ref('')
+watch(
+  locale,
+  (value) => {
+    document.documentElement.lang = value
+    void Preferences.SetMenuLanguage(value).catch((error) => {
+      toast.add({
+        title: tr('无法切换系统菜单语言'),
+        description: failureText(error),
+        color: 'error',
+      })
+    })
+  },
+  { immediate: true },
+)
 const initialize = async () => {
   loading.value = true
   initError.value = ''
@@ -28,8 +46,8 @@ const initialize = async () => {
     if (!serverStore.servers.length && appStore.activeTab === 'projects')
       appStore.setActiveTab('servers')
   } catch (error) {
-    initError.value = String(error)
-    toast.add({ title: '读取本地配置失败', description: String(error), color: 'error' })
+    initError.value = failureText(error)
+    toast.add({ title: tr('读取本地配置失败'), description: failureText(error), color: 'error' })
   } finally {
     loading.value = false
   }
@@ -42,7 +60,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <UApp :locale="zh_cn" :toaster="{ position: 'bottom-right' }">
+  <UApp :locale="locale === 'en' ? en : zh_cn" :toaster="{ position: 'bottom-right' }">
     <div
       class="flex h-dvh flex-col bg-default [--rail-width:252px] max-[1151px]:[--rail-width:212px]">
       <TheHeader />
@@ -56,10 +74,10 @@ onMounted(() => {
             v-if="initError"
             color="error"
             variant="soft"
-            title="无法读取配置"
+            :title="tr('无法读取配置')"
             :description="initError"
-            :actions="[{ label: '重试', onClick: initialize }]" />
-          <div v-else-if="loading" class="space-y-4" aria-label="正在加载">
+            :actions="[{ label: tr('重试'), onClick: initialize }]" />
+          <div v-else-if="loading" class="space-y-4" :aria-label="tr('正在加载')">
             <USkeleton class="h-10 w-48" /><USkeleton class="h-48 w-full" />
           </div>
           <template v-else>

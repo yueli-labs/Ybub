@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+	"ybub/internal/diagnostics"
 
 	"github.com/google/uuid"
 	"ybub/models"
@@ -77,11 +78,11 @@ func (r *Registry) Start(task models.Task, key string, timeout time.Duration, wo
 		}
 		active++
 		if key != "" && item.key == key {
-			return "", errors.New("此操作正在进行")
+			return "", diagnostics.With("TASK_BUSY", errors.New("此操作正在进行"))
 		}
 	}
 	if active >= 12 {
-		return "", errors.New("并行任务已满，请等候正在运行的任务完成")
+		return "", diagnostics.With("TASK_BUSY", errors.New("并行任务已满，请等候正在运行的任务完成"))
 	}
 	previous := r.history
 	r.history = slices.Clone(previous)
@@ -110,11 +111,18 @@ func (r *Registry) Start(task models.Task, key string, timeout time.Duration, wo
 		case err == nil:
 			e.task.State = "success"
 		case ctx.Err() == context.DeadlineExceeded:
-			e.task.State, e.task.Error = "timeout", "操作超时，请重新核对远端状态"
+			e.task.State = "timeout"
 		case ctx.Err() == context.Canceled:
-			e.task.State, e.task.Error = "cancelled", "本机操作已取消，请重新核对远端状态"
+			e.task.State = "cancelled"
 		default:
-			e.task.State, e.task.Error = "failed", err.Error()
+			e.task.State = "failed"
+		}
+		if err != nil {
+			e.task.Error = err.Error()
+			e.task.Recovery = diagnostics.Describe(err, task.Kind)
+			if ctx.Err() != nil {
+				e.task.Recovery = diagnostics.Describe(ctx.Err(), task.Kind)
+			}
 		}
 		now := time.Now()
 		e.task.Finished, e.task.Observation, e.cancel = &now, result.Observation, nil

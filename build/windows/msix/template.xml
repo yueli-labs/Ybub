@@ -17,7 +17,7 @@
     PackageDisplayName="YBub"
     PublisherName="CN=Yueli Official"
     PublisherDisplayName="Yueli Official"
-    Version="0.1.0.0"
+    Version="1.0.0.0"
     PackageDescription="YBub Description">
     <Capabilities>
       <Capability Name="runFullTrust" />

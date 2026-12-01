@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"ybub/internal/credential"
+	"ybub/internal/diagnostics"
 	"ybub/models"
 )
 
@@ -98,7 +99,7 @@ func (s *SSHService) getSSHClient(ctx context.Context, server models.Server) (*s
 		}
 		signer, err := ssh.ParsePrivateKey(key)
 		if err != nil {
-			return nil, err
+			return nil, diagnostics.With("SSH_LOGIN", err)
 		}
 		config.Auth = []ssh.AuthMethod{ssh.PublicKeys(signer)}
 	} else if server.CredentialRef != "" {
@@ -108,7 +109,7 @@ func (s *SSHService) getSSHClient(ctx context.Context, server models.Server) (*s
 		}
 		config.Auth = []ssh.AuthMethod{ssh.Password(password)}
 	} else {
-		return nil, errors.New("必须提供密码或私钥")
+		return nil, diagnostics.With("SSH_LOGIN", errors.New("必须提供密码或私钥"))
 	}
 	return dialSSH(ctx, address, config)
 }

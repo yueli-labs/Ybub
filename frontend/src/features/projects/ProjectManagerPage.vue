@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+
 import ProjectDialog from './ProjectDialog.vue'
 import ProjectDetail from '@/features/projects/ProjectDetail.vue'
 import type { Project } from '@models'
@@ -74,19 +76,19 @@ async function remove() {
   <div v-else class="grid min-h-[55vh] content-center justify-items-center gap-3.5 text-muted">
     <UIcon class="size-[42px] text-primary" name="i-tabler-stack-2" />
     <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-      {{ serverStore.currentServer ? serverStore.currentServer.name : '项目工作台' }}
+      {{ serverStore.currentServer ? serverStore.currentServer.name : tr('项目工作台') }}
     </h1>
     <p>
       {{
         serverStore.currentServer
-          ? '为这台服务器添加第一个 Compose 项目。'
-          : '添加服务器后，即可管理远程项目。'
+          ? tr('为这台服务器添加第一个 Compose 项目。')
+          : tr('添加服务器后，即可管理远程项目。')
       }}
     </p>
     <UButton
       icon="i-tabler-plus"
       @click="serverStore.currentServer ? dialog.openCreate() : app.create('server')"
-      >{{ serverStore.currentServer ? '添加项目' : '添加服务器' }}</UButton
+      >{{ serverStore.currentServer ? tr('添加项目') : tr('添加服务器') }}</UButton
     >
   </div>
   <ProjectDialog
@@ -100,8 +102,8 @@ async function remove() {
     @save="save" />
   <ConfirmDeleteDialog
     v-model:open="showDelete"
-    :title="`删除项目 ${deleteTarget?.name ?? ''}？`"
-    description="将移除本地项目配置和自动备份计划，远程容器与文件保持不变。"
+    :title="tr('删除项目 {name}？', { name: deleteTarget?.name ?? '' })"
+    :description="tr('将移除本地项目配置和自动备份计划，远程容器与文件保持不变。')"
     :loading="deleting"
     @confirm="remove" />
 </template>

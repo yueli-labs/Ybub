@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"ybub/internal/diagnostics"
 	"ybub/models"
 	"ybub/services/workspace"
 )
@@ -78,7 +79,8 @@ func previewMode(mode string) string {
 }
 func registerPreview(server *mcp.Server, w *workspace.Workspace) {
 	var cache previewStore
-	mcp.AddTool(server, &mcp.Tool{Name: "preview_sync", Description: "Read-only file comparison. Quick mode reuses indexed SHA-256; full rehashes both sides. For stable pagination pass the returned previewId and nextOffset. Approved writes still recheck both trees.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, req *mcp.CallToolRequest, in previewInput) (*mcp.CallToolResult, syncPage, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "preview_sync", Description: "Read-only file comparison. Quick mode reuses indexed SHA-256; full rehashes both sides. For stable pagination pass the returned previewId and nextOffset. Approved writes still recheck both trees.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(ctx context.Context, req *mcp.CallToolRequest, in previewInput) (result *mcp.CallToolResult, output syncPage, toolErr error) {
+		defer func() { toolErr = diagnostics.ToolError(toolErr, "preview_sync") }()
 		var page syncPage
 		if in.Offset < 0 || in.PageSize < 0 || in.PageSize > 100 {
 			return nil, page, errors.New("预览分页超出范围")

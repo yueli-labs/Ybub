@@ -20,6 +20,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"ybub/internal/diagnostics"
 	"ybub/models"
 )
 
@@ -198,7 +199,7 @@ func hashLocal(ctx context.Context, root *os.Root, name string) (fileState, erro
 		return e, err
 	}
 	if !before.Mode().IsRegular() || !os.SameFile(st, before) {
-		return e, errors.New("扫描期间本机文件已变化，请重新检查")
+		return e, diagnostics.With("SYNC_REVIEW", errors.New("扫描期间本机文件已变化，请重新检查"))
 	}
 	e.Stamp = localStamp(before)
 	h := sha256.New()
@@ -211,7 +212,7 @@ func hashLocal(ctx context.Context, root *os.Root, name string) (fileState, erro
 		return e, err
 	}
 	if !os.SameFile(before, after) || e.Stamp != localStamp(after) || e.Bytes != after.Size() {
-		return e, errors.New("扫描期间本机文件已变化，请重新检查")
+		return e, diagnostics.With("SYNC_REVIEW", errors.New("扫描期间本机文件已变化，请重新检查"))
 	}
 	e.Hash = hex.EncodeToString(h.Sum(nil))
 	return e, err
@@ -274,7 +275,7 @@ func (p *filePeer) inventory(cached tree, signature string, full bool, stats *mo
 				return nil, "", err
 			}
 			if m.Path != want.Path || m.Stamp != want.Stamp || m.Bytes != want.Bytes || m.Dir {
-				return nil, "", errors.New("远端文件在扫描中变化，请重新检查")
+				return nil, "", diagnostics.With("SYNC_REVIEW", errors.New("远端文件在扫描中变化，请重新检查"))
 			}
 			if err := addEntry(t, m.fileState); err != nil {
 				return nil, "", err
@@ -368,7 +369,7 @@ func takeFile(ctx context.Context, root *os.Root, peer *filePeer, e, old fileSta
 		return err
 	}
 	if hex.EncodeToString(h.Sum(nil)) != e.Hash {
-		return errors.New("源文件已变化，请重新预览")
+		return diagnostics.With("SYNC_REVIEW", errors.New("源文件已变化，请重新预览"))
 	}
 	if old.Path == "" {
 		return root.Link(tmp, name)
@@ -378,7 +379,7 @@ func takeFile(ctx context.Context, root *os.Root, peer *filePeer, e, old fileSta
 		return err
 	}
 	if current != old {
-		return errors.New("本机目标已变化，请重新预览")
+		return diagnostics.With("SYNC_REVIEW", errors.New("本机目标已变化，请重新预览"))
 	}
 	st, err := root.Lstat(name)
 	if err != nil {
@@ -396,7 +397,7 @@ func sendFile(ctx context.Context, root *os.Root, peer *filePeer, e, old fileSta
 		return err
 	}
 	if !st.Mode().IsRegular() || st.Size() != e.Bytes {
-		return errors.New("源文件已变化，请重新预览")
+		return diagnostics.With("SYNC_REVIEW", errors.New("源文件已变化，请重新预览"))
 	}
 	f, err := root.Open(name)
 	if err != nil {
@@ -475,7 +476,7 @@ func (s *SSHService) Sync(ctx context.Context, host models.Server, p models.Proj
 		return plan, err
 	}
 	if plan.Digest != approved {
-		return blank, errors.New("目录、配置或文件自预览后已变化，请重新预览")
+		return blank, diagnostics.With("SYNC_REVIEW", errors.New("目录、配置或文件自预览后已变化，请重新预览"))
 	}
 	dirty := false
 	defer func() {

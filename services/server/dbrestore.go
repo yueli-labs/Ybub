@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"ybub/internal/diagnostics"
 	"ybub/models"
 )
 
@@ -27,7 +28,7 @@ func (s *SSHService) Restore(ctx context.Context, host models.Server, p models.P
 		keyPath = host.IdentityFile
 	}
 	if keyPath == "" {
-		return "", errors.New("请在项目设置中指定与备份公钥配对的恢复私钥")
+		return "", diagnostics.With("RESTORE_KEY", errors.New("请在项目设置中指定与备份公钥配对的恢复私钥"))
 	}
 	if strings.HasPrefix(keyPath, "~/") {
 		home, err := os.UserHomeDir()
@@ -43,12 +44,12 @@ func (s *SSHService) Restore(ctx context.Context, host models.Server, p models.P
 	identity, err := agessh.ParseIdentity(pem)
 	clear(pem)
 	if err != nil {
-		return "", errors.New("无法打开恢复私钥，需要配对的未加密 OpenSSH 私钥")
+		return "", diagnostics.With("RESTORE_KEY", fmt.Errorf("无法打开恢复私钥，需要配对的未加密 OpenSSH 私钥: %w", err))
 	}
 	digest := sha256.New()
 	plain, err := age.Decrypt(io.TeeReader(archive, digest), identity)
 	if err != nil {
-		return "", errors.New("所选私钥无法解密此归档")
+		return "", diagnostics.With("RESTORE_KEY", fmt.Errorf("所选私钥无法解密此归档: %w", err))
 	}
 	log("正在为当前数据创建回滚前的加密快照")
 	safety, err := s.Backup(ctx, p, log)
@@ -103,7 +104,7 @@ func (s *SSHService) Restore(ctx context.Context, host models.Server, p models.P
 		}
 	}
 	if hex.EncodeToString(digest.Sum(nil)) != checksum {
-		return safety, errors.New("归档在校验后发生变化，已中止恢复")
+		return safety, diagnostics.With("RESTORE_REVIEW", errors.New("归档在校验后发生变化，已中止恢复"))
 	}
 	if err = ctx.Err(); err != nil {
 		return safety, err
@@ -119,7 +120,7 @@ func (s *SSHService) Restore(ctx context.Context, host models.Server, p models.P
 		return safety, fmt.Errorf("数据库恢复未确认完成，请核实目标库。回滚前快照 %s: %w", safety, err)
 	}
 	if result.String() != "restored\n" {
-		return safety, errors.New("远端未确认恢复结果，请检查目标库")
+		return safety, diagnostics.With("RESTORE_REVIEW", errors.New("远端未确认恢复结果，请检查目标库"))
 	}
 	log("已完成数据库恢复：" + db)
 	return safety, nil

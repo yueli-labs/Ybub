@@ -24,6 +24,7 @@ type Observation struct {
 }
 
 type Task struct {
+	Recovery     *Recovery    `json:"recovery,omitempty"`
 	OutputOffset int64        `json:"outputOffset,omitempty"`
 	SnapshotID   string       `json:"snapshotId,omitempty"`
 	Archived     bool         `json:"archived,omitempty"`

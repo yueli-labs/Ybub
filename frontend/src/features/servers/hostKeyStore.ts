@@ -1,3 +1,5 @@
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
 import { desktop } from '@/desktop'
 import type { HostKeyInfo, Server } from '@models'
 
@@ -23,13 +25,13 @@ export const useHostKeyStore = defineStore('hostKeys', () => {
   function reject() {
     if (confirming.value || !current.value) return
     const item = current.value
-    item.reject(new Error('已取消主机指纹确认'))
+    item.reject(new Error(tr('已取消主机指纹确认')))
     remove(item)
     error.value = ''
   }
   function cancelServer(serverId: string) {
     const cancelled = requests.value.filter((item) => item.server.id === serverId)
-    for (const item of cancelled) item.reject(new Error('服务器配置已变化或连接已取消'))
+    for (const item of cancelled) item.reject(new Error(tr('服务器配置已变化或连接已取消')))
     requests.value = requests.value.filter((item) => item.server.id !== serverId)
     if (cancelled.length) error.value = ''
   }
@@ -43,7 +45,7 @@ export const useHostKeyStore = defineStore('hostKeys', () => {
       remove(item)
       item.resolve()
     } catch (cause) {
-      if (requests.value.includes(item)) error.value = String(cause)
+      if (requests.value.includes(item)) error.value = failureText(cause)
     } finally {
       confirming.value = false
     }

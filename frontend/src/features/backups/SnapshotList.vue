@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
+
 import RestoreDialog from './RestoreDialog.vue'
 import { formatDate } from '@/utils'
 import type { Snapshot } from '@models'
@@ -24,7 +27,7 @@ const results = computed(() => {
       continue
     messages.set(
       task.snapshotId,
-      activeTask(task) ? '校验中…' : '文件校验 · ' + (task.error || taskStatus(task.state)),
+      activeTask(task) ? tr('校验中…') : tr('文件校验 · ') + (task.error || taskStatus(task.state)),
     )
   }
   return messages
@@ -64,7 +67,7 @@ watch(
       const items = await desktop.ListSnapshots(id!)
       if (current) snapshots.value = items
     } catch (cause) {
-      if (current) error.value = String(cause)
+      if (current) error.value = failureText(cause)
     } finally {
       if (current) loading.value = false
     }
@@ -74,10 +77,10 @@ watch(
 </script>
 <template>
   <section class="space-y-3 rounded-xl border border-default bg-default p-4">
-    <h3 class="text-sm font-semibold text-highlighted">本地快照</h3>
+    <h3 class="text-sm font-semibold text-highlighted">{{ tr('本地快照') }}</h3>
     <p v-if="error" class="text-sm text-error">{{ error }}</p>
     <p v-else-if="loading || !snapshots.length" class="text-sm text-muted">
-      {{ loading ? '正在读取快照…' : '尚无已完成的快照' }}
+      {{ loading ? tr('正在读取快照…') : tr('尚无已完成的快照') }}
     </p>
     <ul v-else class="max-h-60 divide-y divide-default overflow-auto">
       <li v-for="item in snapshots" :key="item.directory" class="py-2">
@@ -93,7 +96,7 @@ watch(
             class="ml-auto"
             :disabled="verifying"
             @click="tasks.start(desktop.VerifySnapshot(projectId, item.id))"
-            >校验文件</UButton
+            >{{ tr('校验文件') }}</UButton
           >
           <UButton
             v-if="canRestore && item.id && item.integrity"
@@ -102,11 +105,11 @@ watch(
             color="warning"
             icon="i-tabler-history"
             @click="restoreItem = item"
-            >回滚数据库</UButton
+            >{{ tr('回滚数据库') }}</UButton
           >
         </div>
         <p v-if="item.integrity" class="mt-1 text-xs text-muted">
-          {{ item.integrity.files }} 个文件 ·
+          {{ item.integrity.files }} {{ tr('个文件 ·') }}
           {{ fileSize(item.integrity.bytes) }}
         </p>
         <p class="mt-1 select-all break-all font-mono text-xs text-muted">{{ item.directory }}</p>

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { recoveryAdvice } from '@/failure'
+import { tr } from '@/i18n'
+
 import SnapshotList from '@/features/backups/SnapshotList.vue'
 const expanded = ref(false)
 import { formatDate, formatCron } from '@/utils'
@@ -9,7 +12,7 @@ const busy = ref(false)
 const running = computed(() => props.project.backupStatus === 'running')
 const source = computed(() => {
   const db = props.project.databaseBackup
-  if (!db) return props.project.dataPath || '未配置数据目录'
+  if (!db) return props.project.dataPath || tr('未配置数据目录')
   return db.engine === 'postgresql'
     ? 'PostgreSQL · ' + db.databases?.join('、')
     : 'Vaultwarden · db.sqlite3'
@@ -37,12 +40,12 @@ async function run(action: (project: Project) => Promise<unknown>) {
           size="sm"
           >{{
             project.databaseBackup
-              ? '手动备份'
+              ? tr('手动备份')
               : running
-                ? '计划已启用'
+                ? tr('计划已启用')
                 : project.backupStatus === 'error'
-                  ? '错误'
-                  : '已暂停'
+                  ? tr('错误')
+                  : tr('已暂停')
           }}</UBadge
         >
       </div>
@@ -53,12 +56,15 @@ async function run(action: (project: Project) => Promise<unknown>) {
         {{ source }}
       </p>
       <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
-        <span>上次备份 · {{ formatDate(project.lastBackup) }}</span
-        ><span v-if="running">下次备份 · {{ formatDate(project.nextBackup) }}</span>
+        <span>{{ tr('上次备份 ·') }} {{ formatDate(project.lastBackup) }}</span
+        ><span v-if="running">{{ tr('下次备份 ·') }} {{ formatDate(project.nextBackup) }}</span>
       </div>
     </div>
     <p v-if="project.lastBackupError" class="text-sm text-error">
-      上次备份失败：{{ project.lastBackupError }}
+      {{ tr('上次备份失败：') }}{{ project.lastBackupError }}
+      <span v-if="project.lastBackupRecovery">{{
+        recoveryAdvice(project.lastBackupRecovery)
+      }}</span>
     </p>
     <div class="flex flex-wrap gap-2">
       <UButton
@@ -67,22 +73,21 @@ async function run(action: (project: Project) => Promise<unknown>) {
         color="neutral"
         variant="ghost"
         @click="expanded = !expanded"
-        >{{ expanded ? '收起' : '快照' }}</UButton
+        >{{ expanded ? tr('收起') : tr('快照') }}</UButton
       >
       <UButton
         icon="i-tabler-download"
         :disabled="serverStatus !== 'connected' || (!project.dataPath && !project.databaseBackup)"
         :loading="busy || backup.active[project.id]"
         @click="run(backup.runBackupNow)"
-        >立即备份</UButton
-      ><UButton
+        >{{ tr('立即备份') }}</UButton><UButton
         v-if="project.enableBackup"
         :icon="running ? 'i-tabler-player-pause' : 'i-tabler-player-play'"
         color="neutral"
         variant="outline"
         :disabled="busy"
         @click="run(backup.toggleBackupStatus)"
-        >{{ running ? '暂停' : '启用' }}</UButton
+        >{{ running ? tr('暂停') : tr('启用') }}</UButton
       >
     </div>
     <SnapshotList

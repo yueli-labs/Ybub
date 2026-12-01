@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { recoveryAdvice } from '@/failure'
+import { tr } from '@/i18n'
+
 import type { Task } from '@models'
-import { activeTask, taskStatus, useTasks } from './store'
+import { taskTitle, activeTask, taskStatus, useTasks } from './store'
 defineProps<{ task: Task; compact?: boolean }>()
 const tasks = useTasks()
 const TerminalScreen = defineAsyncComponent(() => import('@/features/terminal/TerminalScreen.vue'))
@@ -19,7 +22,7 @@ const TerminalScreen = defineAsyncComponent(() => import('@/features/terminal/Te
         name="i-tabler-terminal-2"
         class="size-4"
         :class="compact ? 'text-primary' : 'text-console-prompt'" />
-      <strong class="truncate">{{ task.title }}</strong><span class="ml-auto shrink-0">{{
+      <strong class="truncate">{{ taskTitle(task) }}</strong><span class="ml-auto shrink-0">{{
         taskStatus(task.state)
       }}</span>
       <UButton
@@ -29,24 +32,24 @@ const TerminalScreen = defineAsyncComponent(() => import('@/features/terminal/Te
         color="warning"
         :disabled="task.state === 'cancelling'"
         @click="tasks.cancel(task.id)"
-        >取消</UButton
+        >{{ tr('取消') }}</UButton
       >
     </header>
     <TerminalScreen v-if="task.kind === 'ssh' && !task.archived" :tasks="[task]" class="h-72" />
     <div
       v-else
       tabindex="0"
-      aria-label="运行输出"
+      :aria-label="tr('运行输出')"
       class="max-h-72 overflow-auto px-4 py-3 font-mono text-xs leading-6">
       <p v-if="!task.output?.length" :class="compact ? 'text-muted' : 'text-console-muted'">
         {{
           task.archived
             ? task.state === 'interrupted'
-              ? '应用退出时尚未收到结果，请重新检查远端状态。'
-              : '历史记录保留执行结果，详细输出仅在执行当次可见。'
+              ? tr('应用退出时尚未收到结果，请重新检查远端状态。')
+              : tr('历史记录保留执行结果，详细输出仅在执行当次可见。')
             : activeTask(task)
-              ? '等待远端输出…'
-              : '没有输出'
+              ? tr('等待远端输出…')
+              : tr('没有输出')
         }}
       </p>
       <pre
@@ -59,6 +62,13 @@ const TerminalScreen = defineAsyncComponent(() => import('@/features/terminal/Te
         class="whitespace-pre-wrap break-all"
         :class="compact ? 'text-danger' : 'text-amber-300'">
         {{ task.error }}
+      </p>
+    </div>
+    <div v-if="task.recovery" class="space-y-1 border-t border-default p-4 text-sm">
+      <strong>{{ tr('处理建议') }}</strong>
+      <p>{{ recoveryAdvice(task.recovery) }}</p>
+      <p class="break-all font-mono text-xs">
+        {{ task.recovery.code }} · {{ tr('任务 ID') }} {{ task.id }}
       </p>
     </div>
   </section>

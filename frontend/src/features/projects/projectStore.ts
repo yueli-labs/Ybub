@@ -1,3 +1,5 @@
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
 import { desktop } from '@/desktop'
 import type { Project } from '@models'
 import { useServerStore } from '@/features/servers/serverStore'
@@ -32,13 +34,16 @@ export const useProjectStore = defineStore('project', () => {
   const updateProject = (id: string, updates: Partial<Project>) =>
     mutations.run(async () => {
       const project = getProjectById(id)
-      if (!project) throw new Error('项目不存在')
+      if (!project) throw new Error(tr('项目不存在'))
       try {
         await desktop.UpdateProject({ ...project, ...updates })
         await readProjects()
-        toast.add({ color: 'success', title: `项目 ${getProjectById(id)?.name ?? id} 已更新` })
+        toast.add({
+          color: 'success',
+          title: tr('项目 {name} 已更新', { name: getProjectById(id)?.name ?? id }),
+        })
       } catch (error) {
-        toast.add({ color: 'error', title: '更新项目失败', description: String(error) })
+        toast.add({ color: 'error', title: tr('更新项目失败'), description: failureText(error) })
         throw error
       }
     })

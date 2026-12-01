@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"ybub/internal/diagnostics"
 
 	"github.com/google/uuid"
 	"github.com/zalando/go-keyring"
@@ -22,11 +23,11 @@ func account(s models.Server) string {
 
 func Read(s models.Server) (string, error) {
 	if s.CredentialRef == "" {
-		return "", errors.New("请为此服务器设置 SSH 密码")
+		return "", diagnostics.With("CREDENTIAL_STORE", errors.New("请为此服务器设置 SSH 密码"))
 	}
 	password, err := keyring.Get(service, account(s))
 	if err != nil {
-		return "", fmt.Errorf("无法读取系统凭据，请解锁凭据库或重新输入 SSH 密码: %w", err)
+		return "", diagnostics.With("CREDENTIAL_STORE", fmt.Errorf("无法读取系统凭据，请解锁凭据库或重新输入 SSH 密码: %w", err))
 	}
 	return password, nil
 }
@@ -36,11 +37,11 @@ func Stage(s models.Server) (models.Server, error) {
 	s.CredentialRef = uuid.NewString()
 	key := account(s)
 	if err := keyring.Set(service, key, s.Password); err != nil {
-		return s, fmt.Errorf("无法写入系统凭据库: %w", err)
+		return s, diagnostics.With("CREDENTIAL_STORE", fmt.Errorf("无法写入系统凭据库: %w", err))
 	}
 	value, err := Read(s)
 	if err != nil || value != s.Password {
-		return s, errors.Join(errors.New("系统凭据回读核对失败"), err, Delete(s))
+		return s, errors.Join(diagnostics.With("CREDENTIAL_STORE", errors.New("系统凭据回读核对失败")), err, Delete(s))
 	}
 	s.Password = ""
 	return s, nil

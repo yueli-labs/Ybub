@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"ybub/internal/diagnostics"
 	"ybub/internal/safefile"
 	"ybub/models"
 
@@ -78,7 +79,7 @@ func dialSSH(ctx context.Context, address string, config *ssh.ClientConfig) (*ss
 	if err != nil {
 		stop()
 		raw.Close()
-		return nil, err
+		return nil, diagnostics.With("SSH_LOGIN", err)
 	}
 	if err := raw.SetDeadline(time.Time{}); err != nil {
 		stop()

@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { recoveryAdvice } from '@/failure'
+import { tr } from '@/i18n'
+
 import { formatDate, formatCron } from '@/utils'
 import type { Project, Server, PortBinding } from '@models'
 import { desktop } from '@/desktop'
-import { useTasks, activeTask, taskStatus } from '@/features/tasks/store'
+import { taskTitle, useTasks, activeTask, taskStatus } from '@/features/tasks/store'
 import TaskOutput from '@/features/tasks/TaskOutput.vue'
 import DirectorySync from './DirectorySync.vue'
 import ContainerStatus from './ContainerStatus.vue'
@@ -13,7 +16,7 @@ const tasks = useTasks()
 const backup = useBackupStore()
 const servers = useServerStore()
 const app = useAppStore()
-const tab = ref('概览')
+const tab = ref('overview')
 const submitting = ref(false)
 const confirmStop = ref(false)
 const history = computed(() => tasks.items.filter((t) => t.projectId === props.project.id))
@@ -30,12 +33,12 @@ const selectedRun = computed(() =>
 )
 const menus = computed(() => [
   [
-    { label: '编辑项目', icon: 'i-tabler-settings', onSelect: () => emit('edit') },
-    { label: '添加项目', icon: 'i-tabler-plus', onSelect: () => app.create('project') },
+    { label: tr('编辑项目'), icon: 'i-tabler-settings', onSelect: () => emit('edit') },
+    { label: tr('添加项目'), icon: 'i-tabler-plus', onSelect: () => app.create('project') },
   ],
   [
     {
-      label: '删除项目',
+      label: tr('删除项目'),
       icon: 'i-tabler-trash',
       color: 'error' as const,
       onSelect: () => emit('remove'),
@@ -84,20 +87,20 @@ watch(
 )
 const tabs = computed(() =>
   [
-    { name: '概览', icon: 'i-tabler-layout-dashboard' },
-    { name: '日志', icon: 'i-tabler-file-text' },
-    { name: '备份', icon: 'i-tabler-database' },
-    { name: '文件同步', icon: 'i-tabler-arrows-exchange' },
+    { name: 'overview', label: tr('概览'), icon: 'i-tabler-layout-dashboard' },
+    { name: 'logs', label: tr('日志'), icon: 'i-tabler-file-text' },
+    { name: 'backup', label: tr('备份'), icon: 'i-tabler-database' },
+    { name: 'sync', label: tr('文件同步'), icon: 'i-tabler-arrows-exchange' },
   ].filter(
     (item) =>
       !props.project.inspectOnly ||
-      item.name === '概览' ||
-      item.name === '文件同步' ||
-      (item.name === '备份' && props.project.databaseBackup),
+      item.name === 'overview' ||
+      item.name === 'sync' ||
+      (item.name === 'backup' && props.project.databaseBackup),
   ),
 )
 watch(tabs, (items) => {
-  if (!items.some((item) => item.name === tab.value)) tab.value = '概览'
+  if (!items.some((item) => item.name === tab.value)) tab.value = 'overview'
 })
 </script>
 <template>
@@ -128,9 +131,9 @@ watch(tabs, (items) => {
                   class="font-mono tabular-nums truncate"
                   >{{
                     project.databaseBackup
-                      ? '巡检与数据库备份'
+                      ? tr('巡检与数据库备份')
                       : project.inspectOnly
-                        ? '仅巡检'
+                        ? tr('仅巡检')
                         : project.path
                   }}</code
                 ></span
@@ -145,7 +148,7 @@ watch(tabs, (items) => {
             icon="i-tabler-plug-connected"
             :loading="server.status === 'connecting'"
             @click="reconnect"
-            >连接服务器</UButton
+            >{{ tr('连接服务器') }}</UButton
           >
           <UButton
             size="lg"
@@ -153,7 +156,7 @@ watch(tabs, (items) => {
             icon="i-tabler-player-play"
             :disabled="busy"
             @click="act('up')"
-            >启动</UButton
+            >{{ tr('启动') }}</UButton
           >
           <UButton
             size="lg"
@@ -163,7 +166,7 @@ watch(tabs, (items) => {
             color="neutral"
             :disabled="!connected || busy"
             @click="confirmStop = true"
-            >停止</UButton
+            >{{ tr('停止') }}</UButton
           >
           <UButton
             size="lg"
@@ -173,38 +176,38 @@ watch(tabs, (items) => {
             color="neutral"
             :disabled="!connected || busy"
             @click="act('pull')"
-            >拉取镜像</UButton
+            >{{ tr('拉取镜像') }}</UButton
           >
           <UDropdownMenu :items="menus"
             ><UButton
               size="lg"
               icon="i-tabler-settings"
-              aria-label="项目设置"
+              :aria-label="tr('项目设置')"
               variant="ghost"
               color="neutral"
-              ><span class="hidden xl:inline">项目设置</span></UButton
+              ><span class="hidden xl:inline">{{ tr('项目设置') }}</span></UButton
             ></UDropdownMenu
           >
         </div>
       </div>
       <nav
         class="flex flex-wrap gap-4.5 border-t border-default bg-default px-4.5 dark:gap-1 dark:bg-muted dark:px-3 dark:py-1.5"
-        aria-label="项目详情">
+        :aria-label="tr('项目详情')">
         <button
           v-for="item in tabs"
           :key="item.name"
           class="flex items-center gap-1.75 border-b-2 border-transparent px-0.75 pt-2.5 pb-2.25 text-[15px] font-[550] text-muted hover:bg-default hover:text-default focus-visible:outline-2 focus-visible:outline-primary aria-[current=page]:border-primary aria-[current=page]:text-primary dark:rounded-md dark:border dark:px-2.75 dark:py-1.25 dark:aria-[current=page]:border-selection-border dark:aria-[current=page]:bg-default dark:aria-[current=page]:shadow-panel"
           :aria-current="tab === item.name ? 'page' : undefined"
           @click="tab = item.name">
-          <UIcon class="size-[17px]" :name="item.icon" />{{ item.name }}
+          <UIcon class="size-[17px]" :name="item.icon" />{{ item.label }}
         </button>
       </nav>
     </header>
-    <template v-if="tab === '概览'">
+    <template v-if="tab === 'overview'">
       <div
         class="grid grid-cols-1 gap-3 min-[981px]:grid-cols-[minmax(0,1.5fr)_minmax(180px,1fr)] min-[1151px]:grid-cols-[minmax(0,1.85fr)_minmax(220px,1fr)] min-[1151px]:gap-4">
         <section class="work-panel flex flex-col">
-          <PanelHeading title="容器服务" icon="i-tabler-box"
+          <PanelHeading :title="tr('容器服务')" icon="i-tabler-box"
             ><template v-if="observation" #badge
               ><span
                 class="rounded border border-sky-200 bg-sky-50 px-1.25 font-mono text-xs font-[550] tabular-nums text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200"
@@ -218,7 +221,7 @@ watch(tabs, (items) => {
               :loading="busy"
               :disabled="!connected"
               @click="act('inspect')"
-              >检查状态</UButton
+              >{{ tr('检查状态') }}</UButton
             ></PanelHeading
           >
           <div v-if="observation?.containers.length" class="overflow-auto">
@@ -227,7 +230,7 @@ watch(tabs, (items) => {
               <thead class="bg-muted text-xs text-dimmed">
                 <tr>
                   <th
-                    v-for="heading in ['服务 / 容器', '镜像', '端口', '状态']"
+                    v-for="heading in [tr('服务 / 容器'), tr('镜像'), tr('端口'), tr('状态')]"
                     :key="heading"
                     scope="col"
                     class="text-left font-medium">
@@ -263,26 +266,27 @@ watch(tabs, (items) => {
             <p>
               {{
                 busy
-                  ? '正在读取容器状态…'
+                  ? tr('正在读取容器状态…')
                   : observation
-                    ? '检查时没有容器'
+                    ? tr('检查时没有容器')
                     : connected
-                      ? '尚未读取到服务状态'
-                      : '连接服务器后可检查容器状态'
+                      ? tr('尚未读取到服务状态')
+                      : tr('连接服务器后可检查容器状态')
               }}
             </p>
           </div>
           <footer
             v-if="observation"
             class="mt-auto flex items-center gap-1.5 border-t border-default px-4 py-2 text-xs text-dimmed">
-            <UIcon name="i-tabler-clock" />上次检查 {{ formatDate(observation.checkedAt) }}
+            <UIcon name="i-tabler-clock" />{{ tr('上次检查') }}
+            {{ formatDate(observation.checkedAt) }}
           </footer>
         </section>
         <section class="work-panel">
-          <PanelHeading title="项目信息" icon="i-tabler-adjustments-horizontal"
+          <PanelHeading :title="tr('项目信息')" icon="i-tabler-adjustments-horizontal"
             ><UButton
               icon="i-tabler-pencil"
-              aria-label="编辑项目"
+              :aria-label="tr('编辑项目')"
               color="neutral"
               size="xs"
               variant="ghost"
@@ -290,47 +294,48 @@ watch(tabs, (items) => {
           /></PanelHeading>
           <dl
             class="px-4 text-[13px] max-[1151px]:px-2.75 max-[981px]:grid max-[981px]:grid-cols-2 max-[981px]:gap-x-3">
-            <FactRow label="服务器">{{ server.name }}</FactRow>
-            <FactRow :label="project.inspectOnly ? 'Compose 项目名' : '项目目录'"
+            <FactRow :label="tr('服务器')">{{ server.name }}</FactRow>
+            <FactRow :label="project.inspectOnly ? tr('Compose 项目名') : tr('项目目录')"
               ><span class="font-mono tabular-nums">{{
                 project.inspectOnly ? project.name : project.path
               }}</span></FactRow
             >
-            <FactRow label="备份来源"
+            <FactRow :label="tr('备份来源')"
               ><span class="font-mono tabular-nums">
                 {{
                   project.databaseBackup
                     ? project.databaseBackup.engine === 'postgresql'
                       ? project.databaseBackup.databases?.join('、')
                       : 'Vaultwarden · db.sqlite3'
-                    : project.dataPath || '未配置'
+                    : project.dataPath || tr('未配置')
                 }}
               </span></FactRow
             >
-            <FactRow label="最近备份">{{ formatDate(project.lastBackup) }}</FactRow>
+            <FactRow :label="tr('最近备份')">{{ formatDate(project.lastBackup) }}</FactRow>
           </dl>
         </section>
       </div>
       <section class="work-panel mt-4.5">
-        <PanelHeading title="最近操作" icon="i-tabler-list-details"
+        <PanelHeading :title="tr('最近操作')" icon="i-tabler-list-details"
           ><UButton
             icon="i-tabler-arrow-up-right"
             size="xs"
             variant="ghost"
             color="neutral"
             @click="app.setActiveTab('tasks')"
-            >全部任务</UButton
+            >{{ tr('全部任务') }}</UButton
           ></PanelHeading
         >
         <p
           v-if="!history.length"
           class="flex min-h-[115px] flex-col items-center justify-center gap-2 p-4 text-[15px] text-dimmed">
-          还没有项目操作记录
+          {{ tr('还没有项目操作记录') }}
         </p>
         <div v-else>
           <div
             class="grid w-full grid-cols-[minmax(130px,1.4fr)_minmax(90px,0.7fr)_minmax(145px,1fr)] items-center gap-3 px-4.25 text-left bg-muted py-1.75 text-xs font-medium text-dimmed">
-            <span>操作</span><span>结果</span><span>开始时间</span>
+            <span>{{ tr('操作') }}</span><span>{{ tr('结果') }}</span
+            ><span>{{ tr('开始时间') }}</span>
           </div>
           <div v-for="t in history.slice(0, 6)" :key="t.id" class="border-t border-default">
             <button
@@ -341,7 +346,7 @@ watch(tabs, (items) => {
                 ><UIcon
                   :name="
                     selectedRun === t.id ? 'i-tabler-chevron-down' : 'i-tabler-chevron-right'
-                  " /><strong class="font-[550]">{{ t.title }}</strong></span
+                  " /><strong class="font-[550]">{{ taskTitle(t) }}</strong></span
               >
               <span
                 class="flex items-center gap-2 text-[13px] data-[tone=good]:text-primary data-[tone=danger]:text-danger"
@@ -368,64 +373,69 @@ watch(tabs, (items) => {
         </div>
       </section>
     </template>
-    <section v-else-if="tab === '日志'" class="work-panel">
-      <PanelHeading title="Compose 日志" icon="i-tabler-terminal-2"
+    <section v-else-if="tab === 'logs'" class="work-panel">
+      <PanelHeading :title="tr('Compose 日志')" icon="i-tabler-terminal-2"
         ><UButton
           icon="i-tabler-refresh"
           size="sm"
           variant="outline"
           :disabled="!connected || busy"
           @click="act('logs')"
-          >读取最近 100 行</UButton
+          >{{ tr('读取最近 100 行') }}</UButton
         ></PanelHeading
       >
       <TaskOutput v-if="latestLog" :task="latestLog" />
       <p
         v-else
         class="flex min-h-[115px] flex-col items-center justify-center gap-2 p-4 text-[15px] text-dimmed">
-        读取远端日志后在这里查看输出。
+        {{ tr('读取远端日志后在这里查看输出。') }}
       </p>
     </section>
     <DirectorySync
-      v-else-if="tab === '文件同步'"
+      v-else-if="tab === 'sync'"
       :project="project"
       :server="server"
       @edit="emit('edit', true)" />
     <section v-else class="space-y-4">
       <div class="work-panel">
-        <PanelHeading title="备份计划" icon="i-tabler-calendar-clock"
+        <PanelHeading :title="tr('备份计划')" icon="i-tabler-calendar-clock"
           ><UButton
             icon="i-tabler-database-export"
             size="sm"
             :disabled="!connected || (!project.dataPath && !project.databaseBackup)"
             :loading="backup.active[project.id]"
             @click="backup.runBackupNow(project)"
-            >立即备份</UButton
+            >{{ tr('立即备份') }}</UButton
           ></PanelHeading
         >
         <dl class="px-4 text-[13px] max-[1151px]:px-2.75">
-          <FactRow label="执行计划">
+          <FactRow :label="tr('执行计划')">
             {{
               project.enableBackup
-                ? (project.backupStatus === 'running' ? '已启用 · ' : '已暂停 · ') +
+                ? (project.backupStatus === 'running' ? tr('已启用 · ') : tr('已暂停 · ')) +
                   formatCron(project.schedule)
-                : '手动备份'
+                : tr('手动备份')
             }}
           </FactRow>
-          <FactRow v-if="project.nextBackup" label="下次运行">{{
+          <FactRow v-if="project.nextBackup" :label="tr('下次运行')">{{
             formatDate(project.nextBackup)
           }}</FactRow>
         </dl>
-        <p v-if="project.lastBackupError" class="p-4 text-error">{{ project.lastBackupError }}</p>
+        <p v-if="project.lastBackupError" class="p-4 text-error">
+          {{ project.lastBackupError }}
+          <span v-if="project.lastBackupRecovery">{{
+            recoveryAdvice(project.lastBackupRecovery)
+          }}</span>
+        </p>
       </div>
       <SnapshotList :can-restore="!!project.databaseBackup" :project-id="project.id" />
     </section>
   </article>
   <ConfirmDeleteDialog
     v-model:open="confirmStop"
-    confirm-label="停止项目"
+    :confirm-label="tr('停止项目')"
     icon="i-tabler-player-stop"
-    :title="'停止 ' + project.name + '？'"
-    description="将执行 docker compose down，移除此项目的容器和网络。"
+    :title="tr('停止 {name}？', { name: project.name })"
+    :description="tr('将执行 docker compose down，移除此项目的容器和网络。')"
     @confirm="stopProject" />
 </template>

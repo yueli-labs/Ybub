@@ -1,3 +1,5 @@
+import { failureText } from '@/failure'
+import { tr } from '@/i18n'
 import { desktop } from '@/desktop'
 import type { ServerFormData } from '@/types/server'
 import { ServerStatus, type Server } from '@models'
@@ -46,8 +48,8 @@ export const useServerStore = defineStore('server', () => {
         /* Saved config remains editable when offline. */
       })
       return existing
-    } catch (error: any) {
-      toast.add({ color: 'error', title: String('更新服务器失败: ' + error.message) })
+    } catch (error) {
+      toast.add({ color: 'error', title: tr('更新服务器失败'), description: failureText(error) })
       throw error
     }
   }
@@ -66,7 +68,10 @@ export const useServerStore = defineStore('server', () => {
       if (attempts.get(id) !== attempt) return
       if (info.status === 'changed')
         throw new Error(
-          `主机密钥已变化，连接被拒绝。请核对服务器身份并检查 known_hosts。当前指纹：${info.fingerprint}`,
+          tr(
+            '主机密钥已变化，连接被拒绝。请核对服务器身份并检查 known_hosts。当前指纹：{fingerprint}',
+            { fingerprint: info.fingerprint },
+          ),
         )
       if (info.status === 'unknown') await trust.request(snapshot, info)
       if (attempts.get(id) !== attempt) return
@@ -74,11 +79,12 @@ export const useServerStore = defineStore('server', () => {
       if (attempts.get(id) !== attempt) return
       server.status = ServerStatus.ServerStatusConnected
       server.lastConnected = new Date().toISOString()
-      if (announce) toast.add({ color: 'success', title: `服务器 ${server.name} 连接成功` })
-    } catch (error: any) {
+      if (announce)
+        toast.add({ color: 'success', title: tr('服务器 {name} 连接成功', { name: server.name }) })
+    } catch (error) {
       if (attempts.get(id) !== attempt) return
       server.status = ServerStatus.ServerStatusDisconnected
-      toast.add({ color: 'error', title: String(`连接失败: ${error.message}`) })
+      toast.add({ color: 'error', title: tr('连接失败'), description: failureText(error) })
       throw error
     }
   }
@@ -92,7 +98,7 @@ export const useServerStore = defineStore('server', () => {
       if (currentServerId.value === id) {
         currentServerId.value = ''
       }
-      toast.add({ color: 'info', title: String(`服务器 ${server.name} 已断开`) })
+      toast.add({ color: 'info', title: String(tr('服务器 {name} 已断开', { name: server.name })) })
     }
   }
 

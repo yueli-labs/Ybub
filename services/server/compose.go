@@ -60,8 +60,15 @@ func (s *SSHService) Compose(ctx context.Context, host models.Server, project mo
 			return
 		}
 		var container models.ContainerState
-		if err := json.Unmarshal([]byte(line), &container); err != nil || container.Name == "" {
-			parseErr = errors.New("无法解析 Compose 容器状态")
+		if parseErr != nil {
+			return
+		}
+		if err := json.Unmarshal([]byte(line), &container); err != nil {
+			parseErr = fmt.Errorf("无法解析 Compose 容器状态: %w", err)
+			return
+		}
+		if container.Name == "" {
+			parseErr = errors.New("Compose 容器状态缺少名称")
 			return
 		}
 		observed.Containers = append(observed.Containers, container)
