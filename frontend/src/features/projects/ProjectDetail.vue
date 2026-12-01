@@ -207,7 +207,7 @@ watch(tabs, (items) => {
           <PanelHeading title="容器服务" icon="i-tabler-box"
             ><template v-if="observation" #badge
               ><span
-                class="rounded border border-default bg-muted px-1.25 font-mono text-xs font-[550] tabular-nums text-muted"
+                class="rounded border border-sky-200 bg-sky-50 px-1.25 font-mono text-xs font-[550] tabular-nums text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200"
                 >{{ observation.containers.length }}</span
               ></template
             ><UButton
