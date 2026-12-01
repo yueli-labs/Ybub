@@ -6,25 +6,23 @@ import (
 	"path/filepath"
 	"sync"
 	"ybub/services/conf"
-	"ybub/services/emitter"
 )
 
-type runningTask struct{ cancel context.CancelFunc }
-
 type SSHService struct {
-	Config          *conf.ConfigManager
-	Emitter         *emitter.Emitter
-	root            context.Context
-	cancel          context.CancelFunc
-	cancelMap       sync.Map
+	Config *conf.ConfigManager
+
+	root   context.Context
+	cancel context.CancelFunc
+
 	backups         sync.Map
+	syncLocks       sync.Map
 	hostMu          sync.Mutex
 	knownHostsFiles []string
 }
 
-func New(cfg *conf.ConfigManager, e *emitter.Emitter) *SSHService {
+func New(cfg *conf.ConfigManager) *SSHService {
 	ctx, cancel := context.WithCancel(context.Background())
-	service := &SSHService{Config: cfg, Emitter: e, root: ctx, cancel: cancel}
+	service := &SSHService{Config: cfg, root: ctx, cancel: cancel}
 	if home, err := os.UserHomeDir(); err == nil {
 		service.knownHostsFiles = []string{filepath.Join(home, ".ssh", "known_hosts")}
 	}

@@ -6,9 +6,9 @@
     "0000": {
       "ProductVersion": "0.1.0",
       "CompanyName": "Yueli Official",
-      "FileDescription": "Yueli Client",
+      "FileDescription": "Remote Docker project and backup manager",
       "LegalCopyright": "© 2025 Yueli Official",
-      "ProductName": "Yueli",
+      "ProductName": "YBub",
       "Comments": ""
     }
   }

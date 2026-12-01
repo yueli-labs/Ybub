@@ -1,5 +1,11 @@
 <script setup lang="ts">
-defineProps<{ title: string; description: string; loading?: boolean }>()
+defineProps<{
+  title: string
+  description: string
+  loading?: boolean
+  confirmLabel?: string
+  icon?: string
+}>()
 const open = defineModel<boolean>('open', { required: true })
 defineEmits<{ confirm: [] }>()
 </script>
@@ -10,8 +16,12 @@ defineEmits<{ confirm: [] }>()
         <UButton color="neutral" variant="outline" :disabled="loading" @click="open = false"
           >取消</UButton
         >
-        <UButton color="error" icon="i-tabler-trash" :loading="loading" @click="$emit('confirm')"
-          >确认删除</UButton
+        <UButton
+          color="error"
+          :icon="icon ?? 'i-tabler-trash'"
+          :loading="loading"
+          @click="$emit('confirm')"
+          >{{ confirmLabel ?? '确认删除' }}</UButton
         >
       </div>
     </template>

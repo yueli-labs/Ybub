@@ -1,63 +1,139 @@
 <script setup lang="ts">
-import type { TabType } from '@/stores/appStore'
-const appStore = useAppStore()
-const serverStore = useServerStore()
-const tabs: { id: TabType; label: string; icon: string }[] = [
-  { id: 'servers', label: '服务器', icon: 'i-tabler-server' },
-  { id: 'projects', label: 'Docker 项目', icon: 'i-tabler-box' },
-  { id: 'backup', label: '备份管理', icon: 'i-tabler-database' },
-  { id: 'terminal', label: 'SSH 终端', icon: 'i-tabler-terminal-2' },
-]
+const app = useAppStore()
+const servers = useServerStore()
+const projects = useProjectStore()
+const term = ref('')
+const search = useTemplateRef<HTMLInputElement>('search')
+const expanded = reactive<Record<string, boolean>>({})
+const mac = /Mac/.test(navigator.platform)
+const groups = computed(() => {
+  const query = term.value.trim().toLowerCase()
+  return servers.servers
+    .map((server) => {
+      const all = projects.getProjectsByServerId(server.id)
+      const matches = [server.name, server.host].some((v) => v.toLowerCase().includes(query))
+      const rows = matches
+        ? all
+        : all.filter((p) => [p.name, p.path].some((v) => v.toLowerCase().includes(query)))
+      return { server, rows, visible: matches || rows.length > 0 }
+    })
+    .filter((g) => g.visible)
+})
+function isExpanded(id: string) {
+  return !!term.value.trim() || (expanded[id] ?? servers.currentServerId === id)
+}
+function toggle(id: string) {
+  const wasOpen = isExpanded(id)
+  if (id !== servers.currentServerId) {
+    servers.setCurrentServer(id)
+    expanded[id] = true
+  } else expanded[id] = !wasOpen
+}
+function select(id: string) {
+  projects.select(id)
+  expanded[servers.currentServerId] = true
+  app.setActiveTab('projects')
+}
+function addProject(serverId: string) {
+  servers.setCurrentServer(serverId)
+  app.create('project')
+}
+useEventListener(window, 'keydown', (e) => {
+  if (
+    (mac ? e.metaKey : e.ctrlKey) &&
+    e.key.toLowerCase() === 'k' &&
+    !document.querySelector('[role="dialog"]')
+  ) {
+    e.preventDefault()
+    search.value?.focus()
+    search.value?.select()
+  }
+})
 </script>
 <template>
-  <aside class="flex w-52 shrink-0 flex-col border-r border-default bg-muted/40 p-4 lg:w-60">
-    <p class="mb-3 px-2 text-xs font-medium tracking-widest text-dimmed">工作空间</p>
-    <nav class="space-y-1" aria-label="主导航">
+  <aside
+    class="flex w-(--rail-width) shrink-0 flex-col border-r border-default bg-default px-3.25 pt-5.5"
+    aria-label="环境和项目">
+    <label
+      class="flex h-[34px] items-center gap-1.75 rounded-[7px] border border-default bg-muted px-2 text-dimmed focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-primary"
+      ><UIcon name="i-tabler-search" /><input
+        ref="search"
+        class="w-0 flex-1 bg-transparent text-[13px] text-default outline-none"
+        v-model="term"
+        aria-label="搜索环境或项目"
+        placeholder="搜索环境或项目"
+        @keydown.esc="term = ''" /><kbd
+        class="whitespace-nowrap rounded-[3px] border border-default px-0.75 py-px font-mono text-[10px]"
+        >{{ mac ? '⌘' : 'Ctrl' }} K</kbd
+      ></label
+    >
+    <div
+      class="mt-5 mr-0.5 mb-2 ml-2 flex items-center justify-between text-[13px] font-semibold text-muted">
+      <h2>环境</h2>
       <UButton
-        v-for="tab in tabs"
-        :key="tab.id"
-        :icon="tab.icon"
-        :label="tab.label"
-        block
-        class="justify-start"
-        :color="appStore.activeTab === tab.id ? 'primary' : 'neutral'"
-        :variant="appStore.activeTab === tab.id ? 'soft' : 'ghost'"
-        :aria-current="appStore.activeTab === tab.id ? 'page' : undefined"
-        @click="appStore.setActiveTab(tab.id)" />
-    </nav>
-    <USeparator class="my-5" />
-    <div class="mb-3 flex items-center justify-between px-2 text-xs text-muted">
-      <span>当前服务器</span><span>{{ serverStore.servers.length }}</span>
-    </div>
-    <div class="min-h-0 flex-1 space-y-1 overflow-auto">
-      <UButton
-        v-for="server in serverStore.servers"
-        :key="server.id"
-        block
+        icon="i-tabler-plus"
+        aria-label="添加服务器"
         color="neutral"
-        :variant="serverStore.currentServerId === server.id ? 'subtle' : 'ghost'"
-        class="justify-start"
-        @click="serverStore.setCurrentServer(server.id)">
-        <span
-          class="size-2 shrink-0 rounded-full"
-          :class="
-            server.status === 'connected'
-              ? 'bg-success'
-              : server.status === 'connecting'
-                ? 'bg-warning animate-pulse'
-                : 'bg-dimmed'
-          " />
-        <span class="truncate">{{ server.name }}</span>
-      </UButton>
-      <p v-if="!serverStore.servers.length" class="px-2 text-xs leading-6 text-dimmed">
-        添加服务器，开始管理你的项目。
+        variant="ghost"
+        size="xs"
+        @click="app.create('server')" />
+    </div>
+    <div class="min-h-0 flex-1 overflow-auto">
+      <div v-for="{ server, rows } in groups" :key="server.id" class="mb-1.75">
+        <button
+          class="flex min-h-[37px] w-full items-center gap-2 rounded-md px-2 py-1.25 text-left leading-[1.4] hover:bg-muted hover:text-default text-[15px] max-[1151px]:gap-1.25 max-[1151px]:px-1 max-[1151px]:text-sm"
+          :aria-expanded="isExpanded(server.id)"
+          @click="toggle(server.id)">
+          <UIcon
+            :name="isExpanded(server.id) ? 'i-tabler-chevron-down' : 'i-tabler-chevron-right'"
+            class="w-3 text-dimmed" />
+          <UIcon class="size-[17px]" name="i-tabler-server-2" /><strong
+            class="truncate"
+            :title="server.name"
+            >{{ server.name }}</strong
+          >
+          <span
+            class="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-muted px-1.25 py-0.5 text-[11px] text-dimmed data-[status=connected]:bg-selection data-[status=connected]:text-primary data-[status=connecting]:text-warning"
+            :data-status="server.status"
+            ><i class="size-[5px] rounded-full bg-current" />{{
+              server.status === 'connected'
+                ? '已连接'
+                : server.status === 'connecting'
+                  ? '连接中'
+                  : '未连接'
+            }}</span
+          >
+        </button>
+        <div v-if="isExpanded(server.id)" class="mt-0.5 mb-1.5 ml-3.5 border-l border-default pl-2">
+          <button
+            v-for="p in rows"
+            :key="p.id"
+            class="flex min-h-[37px] w-full items-center gap-2 rounded-md px-2 py-1.25 text-left leading-[1.4] hover:bg-muted hover:text-default text-[15px] font-medium text-muted aria-[current=page]:bg-selection aria-[current=page]:text-primary aria-[current=page]:shadow-current"
+            :aria-current="
+              projects.current?.id === p.id && app.activeTab === 'projects' ? 'page' : undefined
+            "
+            @click="select(p.id)">
+            <UIcon name="i-tabler-stack-2" /><span class="truncate" :title="p.name">{{
+              p.name
+            }}</span>
+          </button>
+          <button
+            v-if="!term"
+            class="flex min-h-[37px] w-full items-center gap-2 rounded-md px-2 py-1.25 text-left leading-[1.4] hover:bg-muted hover:text-default text-[13px] text-dimmed"
+            @click="addProject(server.id)">
+            <UIcon name="i-tabler-plus" />添加项目
+          </button>
+        </div>
+      </div>
+      <p v-if="!groups.length" class="p-2 text-[13px] text-dimmed">
+        {{ term ? '没有匹配的环境或项目' : '尚未添加服务器' }}
       </p>
     </div>
-    <div class="mt-4 flex items-center gap-2 border-t border-default pt-4 text-xs text-muted">
-      <UIcon name="i-tabler-plug-connected" class="size-4" />{{
-        serverStore.connectedServers.length
-      }}
-      台服务器在线
+    <div
+      class="flex items-center gap-2.25 border-t border-default px-1.25 py-3.5 text-[13px] text-dimmed">
+      <UIcon name="i-tabler-network" /><span
+        >{{ servers.connectedServers.length }} / {{ servers.servers.length }} 台服务器已连接</span
+      >
     </div>
   </aside>
 </template>

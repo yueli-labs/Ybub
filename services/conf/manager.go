@@ -1,8 +1,10 @@
 package conf
 
 import (
+	"errors"
 	"fmt"
 	"go.yaml.in/yaml/v4"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -12,17 +14,20 @@ import (
 )
 
 type configData struct {
-	BackupDir string           `yaml:"backup_dir"`
-	Servers   []models.Server  `yaml:"servers"`
-	Projects  []models.Project `yaml:"projects"`
+	MCPEnabled bool              `yaml:"mcpEnabled"`
+	Window     WindowPreferences `yaml:"window"`
+	BackupDir  string            `yaml:"backup_dir"`
+	Servers    []models.Server   `yaml:"servers"`
+	Projects   []models.Project  `yaml:"projects"`
 }
 
 // ConfigManager owns the data. Readers receive copies; failed writes never publish changes.
 type ConfigManager struct {
-	mu        sync.RWMutex
-	path      string
-	data      configData
-	writeFile func(string, []byte) error
+	mu            sync.RWMutex
+	path          string
+	data          configData
+	writeFile     func(string, []byte) error
+	backupServers []models.Server
 }
 
 func New(path string) (*ConfigManager, error) {
@@ -38,7 +43,16 @@ func New(path string) (*ConfigManager, error) {
 			return nil, err
 		}
 	}
-	c := &ConfigManager{path: path, writeFile: safefile.Write}
+	c := &ConfigManager{path: path, writeFile: safefile.Write, data: configData{
+		MCPEnabled: true, Window: WindowPreferences{TrayVisible: true},
+	}}
+	c.backupServers, err = migratePasswords(path + ".bak")
+	if err != nil {
+		return nil, err
+	}
+	if _, err = migratePasswords(path); err != nil {
+		return nil, err
+	}
 	data, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
@@ -80,6 +94,8 @@ func (c *ConfigManager) KnownHostsPath() string {
 	return filepath.Join(filepath.Dir(c.path), "known_hosts")
 }
 
+func (c *ConfigManager) TaskHistoryPath() string { return c.path + ".tasks.json" }
+
 func cloneTime(value *time.Time) *time.Time {
 	if value == nil {
 		return nil
@@ -88,6 +104,11 @@ func cloneTime(value *time.Time) *time.Time {
 	return &copy
 }
 func cloneProject(p models.Project) models.Project {
+	if p.DatabaseBackup != nil {
+		backup := *p.DatabaseBackup
+		backup.Databases = append([]string(nil), backup.Databases...)
+		p.DatabaseBackup = &backup
+	}
 	p.LastBackup, p.NextBackup = cloneTime(p.LastBackup), cloneTime(p.NextBackup)
 	return p
 }
@@ -97,7 +118,9 @@ func cloneServer(s models.Server) models.Server {
 }
 
 func (d configData) clone() configData {
-	result := configData{BackupDir: d.BackupDir, Servers: make([]models.Server, len(d.Servers)), Projects: make([]models.Project, len(d.Projects))}
+	result := d
+	result.Servers = make([]models.Server, len(d.Servers))
+	result.Projects = make([]models.Project, len(d.Projects))
 	for i, s := range d.Servers {
 		result.Servers[i] = cloneServer(s)
 	}
@@ -114,8 +137,12 @@ func (c *ConfigManager) change(edit func(*configData) error) error {
 	if err := edit(&next); err != nil {
 		return err
 	}
-	if err := c.persist(next); err != nil {
+	staged, err := stagePasswords(next.Servers)
+	if err != nil {
 		return err
+	}
+	if err := c.persist(next); err != nil {
+		return errors.Join(err, discard(staged))
 	}
 	c.data = next
 	return nil
@@ -138,5 +165,24 @@ func (c *ConfigManager) persist(next configData) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	return c.writeFile(c.path, data)
+	if err := c.writeFile(c.path, data); err != nil {
+		return err
+	}
+	// A rotated or deleted secret remains valid while the previous config can still be restored.
+	live := make(map[string]bool)
+	for _, s := range next.Servers {
+		live[s.CredentialRef] = true
+	}
+	for _, s := range c.data.Servers {
+		live[s.CredentialRef] = true
+	}
+	for _, s := range c.backupServers {
+		if s.CredentialRef != "" && !live[s.CredentialRef] {
+			if err := discard([]models.Server{s}); err != nil {
+				slog.Warn("旧系统凭据清理失败", "error", err)
+			}
+		}
+	}
+	c.backupServers = c.data.Servers
+	return nil
 }

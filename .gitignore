@@ -1,4 +1,5 @@
-.task
+/.task/
+/flightdeck/
 bin
 frontend/dist
 frontend/node_modules
@@ -8,7 +9,10 @@ build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
 frontend/bindings
 
 ybub.yaml
+ybub.yaml.bak
+ybub.yaml.tasks.json
 backups
+!/frontend/src/features/backups/
 
 
 .DS_Store

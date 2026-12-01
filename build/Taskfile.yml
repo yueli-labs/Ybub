@@ -13,11 +13,12 @@ tasks:
     sources:
       - package.json
       - pnpm-lock.yaml
+      - pnpm-workspace.yaml
     generates:
       - node_modules/*
     preconditions:
       - sh: pnpm --version
-        msg: "Install pnpm 10 before building."
+        msg: "Install pnpm 12 before building."
     cmds:
       - pnpm install --frozen-lockfile
 
@@ -32,6 +33,7 @@ tasks:
       - vite.config.ts
       - package.json
       - pnpm-lock.yaml
+      - pnpm-workspace.yaml
     generates:
       - dist/**/*
     deps:
@@ -57,12 +59,15 @@ tasks:
       - main.go
       - app/*.go
       - models/*.go
+      - internal/**/*.go
       - services/**/*.go
       - go.mod
       - go.sum
     generates:
       - frontend/bindings/**/*
     cmds:
+      - mkdir -p frontend/dist
+      - touch frontend/dist/.gitkeep
       - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true -ts
 
   generate:icons:

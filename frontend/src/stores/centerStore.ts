@@ -1,5 +1,5 @@
+import { desktop } from '@/desktop'
 import { Server, type Project, ProjectStatus, ServerStatus } from '@models'
-import { ConfigManager } from '@services/conf'
 
 export const useCenterStore = defineStore('centerStore', () => {
   const toast = useToast()
@@ -17,14 +17,14 @@ export const useCenterStore = defineStore('centerStore', () => {
     }
 
     try {
-      await ConfigManager.CreateServer(newServer)
-      servers.value.push(newServer)
+      await desktop.CreateServer(newServer)
+      servers.value.push({ ...newServer, password: undefined })
       serverStore.currentServerId = server.id
       void serverStore.connectServer(server.id).catch(() => {
         /* Saved config remains editable when offline. */
       })
 
-      return newServer
+      return { ...newServer, password: undefined }
     } catch (error: any) {
       toast.add({ color: 'error', title: String('添加服务器失败: ' + error.message) })
       throw error

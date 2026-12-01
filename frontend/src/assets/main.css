@@ -1,29 +1,92 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 @import '@nuxt/ui';
+
+@source '../';
+@source '../../index.html';
+@source '../../vite.config.ts';
 
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --color-canvas: #f8f9fa;
+  --color-selection: #e3eee7;
+  --color-selection-border: #b5cfbf;
+  --color-action: #205c43;
+  --color-action-hover: #174a35;
+  --color-danger: #aa3544;
+  --color-caution: #805307;
+  --color-caution-bg: #fbf1dc;
+  --color-console: #191a1c;
+  --color-console-text: #ededee;
+  --color-console-muted: #b1b2b7;
+  --color-console-prompt: #8cc4a7;
+  --shadow-panel: 0 2px 5px -2px rgb(20 24 32 / 10%);
+  --shadow-current: inset 2px 0 var(--ui-primary);
 }
 
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
+:root {
+  --ui-bg: #fff;
+  --ui-bg-muted: #eff1f2;
+  --ui-border: #dcdfe2;
+  --ui-border-accented: #aaadb2;
+  --ui-text: #202124;
+  --ui-text-muted: #51545a;
+  --ui-text-dimmed: #61646b;
+  --ui-primary: #205c43;
+  --ui-bg-inverted: #242527;
+  --ui-text-inverted: #fff;
 }
 
-body {
-  background: var(--ui-bg);
-  color: var(--ui-text);
+:root.dark {
+  color-scheme: dark;
+  --color-canvas: #17181a;
+  --color-selection: #253a30;
+  --color-selection-border: #446a54;
+  --color-action: #276748;
+  --color-action-hover: #307554;
+  --color-danger: #f7a2aa;
+  --color-caution: #f4ca7a;
+  --color-caution-bg: #403627;
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 20%);
+  --ui-bg: #242528;
+  --ui-bg-muted: #323438;
+  --ui-border: #3c3e42;
+  --ui-border-accented: #5c5f65;
+  --ui-text: #eeeeef;
+  --ui-text-muted: #bfc0c4;
+  --ui-text-dimmed: #a3a5ab;
+  --ui-primary: #8dc7a9;
+  --ui-bg-inverted: #eeeef0;
+  --ui-text-inverted: #191a1c;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ui-border-accented) transparent;
+:root,
+:root.dark {
+  --ui-bg-elevated: var(--ui-bg-muted);
+  --ui-bg-accented: var(--ui-border);
+  --ui-border-muted: var(--ui-border);
+  --ui-text-highlighted: var(--ui-text);
+  --ui-success: var(--ui-primary);
 }
 
-.wails-drag {
+@layer base {
+  html,
+  body,
+  #app {
+    @apply m-0 h-full overflow-hidden;
+  }
+  body {
+    @apply bg-canvas text-default;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-border-accented) transparent;
+  }
+}
+
+@utility work-panel {
+  @apply min-w-0 overflow-hidden rounded-[10px] border border-default bg-default shadow-panel;
+}
+@utility wails-drag {
   --wails-draggable: drag;
-  user-select: none;
+  @apply select-none;
 }

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 )
 
+func (c *ConfigManager) Path() string { return c.path }
+
 // DefaultPath does not depend on Finder's working directory or write into the .app.
 // An explicit override keeps existing portable installations usable.
 func DefaultPath() (string, error) {

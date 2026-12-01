@@ -1,19 +1,23 @@
 <script setup lang="ts">
+import { useTasks } from '@/features/tasks/store'
+import '../bindings/events'
 import { zh_cn } from '@nuxt/ui/locale'
-const ServerManagementPage = defineAsyncComponent(() => import('@/views/ServerManagementPage.vue'))
-const ProjectManagerPage = defineAsyncComponent(() => import('@/views/ProjectManagerPage.vue'))
-const BackupManager = defineAsyncComponent(() => import('@/views/BackupManager.vue'))
-const SshTerminal = defineAsyncComponent(() => import('@/views/SshTerminal.vue'))
-const CommandOutputDialog = defineAsyncComponent(
-  () => import('@/components/dialogs/CommandOutputDialog.vue'),
+const ServerManagementPage = defineAsyncComponent(
+  () => import('@/features/servers/ServerManagementPage.vue'),
 )
+const ProjectManagerPage = defineAsyncComponent(
+  () => import('@/features/projects/ProjectManagerPage.vue'),
+)
+const BackupManager = defineAsyncComponent(() => import('@/features/backups/BackupManager.vue'))
+const SshTerminal = defineAsyncComponent(() => import('@/features/terminal/SshTerminal.vue'))
 const appStore = useAppStore()
 const serverStore = useServerStore()
 const projectStore = useProjectStore()
-const terminalStore = useTerminalStore()
-const dockerStore = useDockerStore()
-const backupStore = useBackupStore()
+const tasks = useTasks()
+const SettingsPage = defineAsyncComponent(() => import('@/features/settings/SettingsPage.vue'))
+const TaskPage = defineAsyncComponent(() => import('@/features/tasks/TaskPage.vue'))
 const toast = useToast()
+const documentArea = useTemplateRef<HTMLElement>('documentArea')
 const loading = ref(true)
 const initError = ref('')
 const initialize = async () => {
@@ -21,6 +25,8 @@ const initialize = async () => {
   initError.value = ''
   try {
     await Promise.all([serverStore.init(), projectStore.init()])
+    if (!serverStore.servers.length && appStore.activeTab === 'projects')
+      appStore.setActiveTab('servers')
   } catch (error) {
     initError.value = String(error)
     toast.add({ title: '读取本地配置失败', description: String(error), color: 'error' })
@@ -29,20 +35,23 @@ const initialize = async () => {
   }
 }
 onMounted(() => {
-  dockerStore.init()
-  backupStore.init()
-  terminalStore.init()
+  documentArea.value?.focus({ preventScroll: true })
+  void tasks.refresh()
   void initialize()
 })
 </script>
 
 <template>
   <UApp :locale="zh_cn" :toaster="{ position: 'bottom-right' }">
-    <div class="flex h-dvh flex-col bg-default">
+    <div
+      class="flex h-dvh flex-col bg-default [--rail-width:252px] max-[1151px]:[--rail-width:212px]">
       <TheHeader />
       <div class="flex min-h-0 flex-1">
         <SideBar />
-        <main class="min-w-0 flex-1 overflow-auto p-6 lg:p-8">
+        <main
+          ref="documentArea"
+          tabindex="-1"
+          class="min-w-0 flex-1 overflow-auto bg-canvas px-[clamp(20px,2.4vw,40px)] pt-7 pb-9 outline-none max-[1151px]:px-4.5 max-[1151px]:py-5.5">
           <UAlert
             v-if="initError"
             color="error"
@@ -57,16 +66,13 @@ onMounted(() => {
             <ServerManagementPage v-if="appStore.activeTab === 'servers'" />
             <ProjectManagerPage v-else-if="appStore.activeTab === 'projects'" />
             <BackupManager v-else-if="appStore.activeTab === 'backup'" />
+            <TaskPage v-else-if="appStore.activeTab === 'tasks'" />
+            <SettingsPage v-else-if="appStore.activeTab === 'settings'" />
             <SshTerminal v-else />
           </template>
         </main>
       </div>
     </div>
     <HostKeyDialog />
-    <CommandOutputDialog
-      v-if="dockerStore.showCommandOutput"
-      :open="true"
-      :command-output="dockerStore.commandOutput"
-      @close="dockerStore.closeCommandOutput" />
   </UApp>
 </template>

@@ -32,6 +32,12 @@ func (c *ConfigManager) GetProject(id string) (*models.Project, error) {
 	return &p, nil
 }
 func nextBackup(p *models.Project) error {
+	if err := p.ValidateSync(); err != nil {
+		return err
+	}
+	if err := p.ValidateInspection(); err != nil {
+		return err
+	}
 	p.NextBackup = nil
 	if !p.EnableBackup {
 		return nil

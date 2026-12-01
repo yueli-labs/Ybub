@@ -14,50 +14,42 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
-    "@iconify-json/tabler": "^1.2.38",
-    "@nuxt/ui": "4.11.0",
-    "@vueuse/core": "^14.4.0",
-    "@wailsio/runtime": "3.0.0-alpha.72",
-    "ansi-to-html": "^0.7.2",
-    "cron-parser": "^5.10.0",
-    "cronstrue": "^3.24.0",
-    "pinia": "^3.0.4",
-    "tailwindcss": "4.1.14",
-    "vue": "^3.5.42",
-    "vue-router": "^4.6.4"
+    "@iconify-json/tabler": "1.2.48",
+    "@nuxt/ui": "4.13.1",
+    "@vueuse/core": "15.1.0",
+    "@wailsio/runtime": "3.1.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "cron-parser": "5.10.7",
+    "cronstrue": "3.51.0",
+    "pinia": "4.1.0",
+    "tailwindcss": "4.3.5",
+    "vue": "3.5.46",
+    "vue-router": "5.6.0"
   },
   "devDependencies": {
-    "@prettier/plugin-oxc": "^0.2.2",
-    "@tsconfig/node22": "^22.0.6",
-    "@types/node": "^22.20.1",
-    "@vitejs/plugin-vue": "^6.0.8",
+    "@prettier/plugin-oxc": "0.2.4",
+    "@tsconfig/node26": "26.0.2",
+    "@types/node": "26.6.11",
+    "@vitejs/plugin-vue": "6.0.11",
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.9.0",
-    "@vue/tsconfig": "^0.7.0",
-    "eslint": "^9.39.5",
-    "eslint-plugin-oxlint": "~1.80.0",
-    "eslint-plugin-vue": "~10.10.0",
-    "happy-dom": "^20.12.0",
+    "@vue/tsconfig": "^0.9.1",
+    "eslint": "10.16.0",
+    "eslint-plugin-oxlint": "1.95.0",
+    "eslint-plugin-vue": "10.13.0",
+    "happy-dom": "21.0.4",
     "jiti": "^2.7.0",
-    "oxlint": "~1.80.0",
-    "prettier": "3.9.6",
-    "typescript": "~5.8.3",
-    "vite": "^7.3.6",
-    "vitest": "^4.1.11",
-    "vue-tsc": "^3.3.11"
+    "oxlint": "1.95.0",
+    "prettier": "3.10.1",
+    "typescript": "~6.0.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "vue-eslint-parser": "10.4.2",
+    "vue-tsc": "^3.3.14"
   },
-  "packageManager": "pnpm@10.17.1",
+  "packageManager": "pnpm@12.25.1",
   "engines": {
-    "node": ">=22.12.0"
-  },
-  "pnpm": {
-    "overrides": {
-      "axios": "1.18.0",
-      "esbuild": "0.28.2"
-    },
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "vue-demi"
-    ]
+    "node": ">=26.0.0"
   }
 }

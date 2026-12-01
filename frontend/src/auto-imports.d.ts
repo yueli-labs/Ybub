@@ -37,14 +37,14 @@ declare global {
   const debouncedWatch: typeof import('@vueuse/core').debouncedWatch
   const defineAsyncComponent: typeof import('vue').defineAsyncComponent
   const defineComponent: typeof import('vue').defineComponent
-  const defineLocale: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/defineLocale').defineLocale
-  const defineShortcuts: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/defineShortcuts').defineShortcuts
+  const defineLocale: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/defineLocale').defineLocale
+  const defineShortcuts: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/defineShortcuts').defineShortcuts
   const defineStore: typeof import('pinia').defineStore
   const eagerComputed: typeof import('@vueuse/core').eagerComputed
   const effectScope: typeof import('vue').effectScope
-  const extendLocale: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/defineLocale').extendLocale
+  const extendLocale: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/defineLocale').extendLocale
   const extendRef: typeof import('@vueuse/core').extendRef
-  const extractShortcuts: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/defineShortcuts').extractShortcuts
+  const extractShortcuts: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/defineShortcuts').extractShortcuts
   const formatCron: typeof import('@/utils').formatCron
   const formatDate: typeof import('@/utils').formatDate
   const getActivePinia: typeof import('pinia').getActivePinia
@@ -107,8 +107,6 @@ declare global {
   const refThrottled: typeof import('@vueuse/core').refThrottled
   const refWithControl: typeof import('@vueuse/core').refWithControl
   const resolveComponent: typeof import('vue').resolveComponent
-  const resolveRef: typeof import('@vueuse/core').resolveRef
-  const resolveUnref: typeof import('@vueuse/core').resolveUnref
   const setActivePinia: typeof import('pinia').setActivePinia
   const setMapStoreSuffix: typeof import('pinia').setMapStoreSuffix
   const shallowReactive: typeof import('vue').shallowReactive
@@ -117,7 +115,6 @@ declare global {
   const storeToRefs: typeof import('pinia').storeToRefs
   const syncRef: typeof import('@vueuse/core').syncRef
   const syncRefs: typeof import('@vueuse/core').syncRefs
-  const templateRef: typeof import('@vueuse/core').templateRef
   const throttledRef: typeof import('@vueuse/core').throttledRef
   const throttledWatch: typeof import('@vueuse/core').throttledWatch
   const toRaw: typeof import('vue').toRaw
@@ -136,7 +133,7 @@ declare global {
   const until: typeof import('@vueuse/core').until
   const useActiveElement: typeof import('@vueuse/core').useActiveElement
   const useAnimate: typeof import('@vueuse/core').useAnimate
-  const useAppConfig: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/vue/composables/useAppConfig.js').useAppConfig
+  const useAppConfig: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/vue/composables/useAppConfig.js').useAppConfig
   const useAppStore: typeof import('./stores/appStore').useAppStore
   const useArrayDifference: typeof import('@vueuse/core').useArrayDifference
   const useArrayEvery: typeof import('@vueuse/core').useArrayEvery
@@ -153,7 +150,7 @@ declare global {
   const useAsyncQueue: typeof import('@vueuse/core').useAsyncQueue
   const useAsyncState: typeof import('@vueuse/core').useAsyncState
   const useAttrs: typeof import('vue').useAttrs
-  const useBackupStore: typeof import('./stores/backupStore').useBackupStore
+  const useBackupStore: typeof import('./features/backups/backupStore').useBackupStore
   const useBase64: typeof import('@vueuse/core').useBase64
   const useBattery: typeof import('@vueuse/core').useBattery
   const useBluetooth: typeof import('@vueuse/core').useBluetooth
@@ -167,7 +164,7 @@ declare global {
   const useCloned: typeof import('@vueuse/core').useCloned
   const useColorMode: typeof import('@vueuse/core').useColorMode
   const useConfirmDialog: typeof import('@vueuse/core').useConfirmDialog
-  const useContentSearch: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useContentSearch').useContentSearch
+  const useContentSearch: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useContentSearch').useContentSearch
   const useCountdown: typeof import('@vueuse/core').useCountdown
   const useCounter: typeof import('@vueuse/core').useCounter
   const useCssModule: typeof import('vue').useCssModule
@@ -187,7 +184,6 @@ declare global {
   const useDevicesList: typeof import('@vueuse/core').useDevicesList
   const useDialog: typeof import('./composables/useDialog').useDialog
   const useDisplayMedia: typeof import('@vueuse/core').useDisplayMedia
-  const useDockerStore: typeof import('./stores/dockerStore').useDockerStore
   const useDocumentVisibility: typeof import('@vueuse/core').useDocumentVisibility
   const useDraggable: typeof import('@vueuse/core').useDraggable
   const useDropZone: typeof import('@vueuse/core').useDropZone
@@ -205,15 +201,15 @@ declare global {
   const useFetch: typeof import('@vueuse/core').useFetch
   const useFileDialog: typeof import('@vueuse/core').useFileDialog
   const useFileSystemAccess: typeof import('@vueuse/core').useFileSystemAccess
-  const useFileUpload: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useFileUpload').useFileUpload
+  const useFileUpload: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useFileUpload').useFileUpload
   const useFocus: typeof import('@vueuse/core').useFocus
   const useFocusWithin: typeof import('@vueuse/core').useFocusWithin
-  const useFormField: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useFormField').useFormField
+  const useFormField: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useFormField').useFormField
   const useFps: typeof import('@vueuse/core').useFps
   const useFullscreen: typeof import('@vueuse/core').useFullscreen
   const useGamepad: typeof import('@vueuse/core').useGamepad
   const useGeolocation: typeof import('@vueuse/core').useGeolocation
-  const useHostKeyStore: typeof import('./stores/hostKeyStore').useHostKeyStore
+  const useHostKeyStore: typeof import('./features/servers/hostKeyStore').useHostKeyStore
   const useId: typeof import('vue').useId
   const useIdle: typeof import('@vueuse/core').useIdle
   const useImage: typeof import('@vueuse/core').useImage
@@ -221,9 +217,10 @@ declare global {
   const useIntersectionObserver: typeof import('@vueuse/core').useIntersectionObserver
   const useInterval: typeof import('@vueuse/core').useInterval
   const useIntervalFn: typeof import('@vueuse/core').useIntervalFn
-  const useKbd: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useKbd').useKbd
+  const useKbd: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useKbd').useKbd
   const useKeyModifier: typeof import('@vueuse/core').useKeyModifier
   const useLastChanged: typeof import('@vueuse/core').useLastChanged
+  const useLiveAnnouncer: typeof import('@vueuse/core').useLiveAnnouncer
   const useLocalStorage: typeof import('@vueuse/core').useLocalStorage
   const useMagicKeys: typeof import('@vueuse/core').useMagicKeys
   const useManualRefHistory: typeof import('@vueuse/core').useManualRefHistory
@@ -243,7 +240,7 @@ declare global {
   const useObjectUrl: typeof import('@vueuse/core').useObjectUrl
   const useOffsetPagination: typeof import('@vueuse/core').useOffsetPagination
   const useOnline: typeof import('@vueuse/core').useOnline
-  const useOverlay: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useOverlay').useOverlay
+  const useOverlay: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useOverlay').useOverlay
   const usePageLeave: typeof import('@vueuse/core').usePageLeave
   const useParallax: typeof import('@vueuse/core').useParallax
   const useParentElement: typeof import('@vueuse/core').useParentElement
@@ -260,10 +257,10 @@ declare global {
   const usePreferredReducedTransparency: typeof import('@vueuse/core').usePreferredReducedTransparency
   const usePrevious: typeof import('@vueuse/core').usePrevious
   const useProjectGroups: typeof import('./composables/useProjectGroups').useProjectGroups
-  const useProjectStore: typeof import('./stores/projectStore').useProjectStore
+  const useProjectStore: typeof import('./features/projects/projectStore').useProjectStore
   const useRafFn: typeof import('@vueuse/core').useRafFn
   const useRefHistory: typeof import('@vueuse/core').useRefHistory
-  const useResizable: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useResizable').useResizable
+  const useResizable: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useResizable').useResizable
   const useResizeObserver: typeof import('@vueuse/core').useResizeObserver
   const useSSRWidth: typeof import('@vueuse/core').useSSRWidth
   const useScreenOrientation: typeof import('@vueuse/core').useScreenOrientation
@@ -271,9 +268,9 @@ declare global {
   const useScriptTag: typeof import('@vueuse/core').useScriptTag
   const useScroll: typeof import('@vueuse/core').useScroll
   const useScrollLock: typeof import('@vueuse/core').useScrollLock
-  const useScrollShadow: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useScrollShadow').useScrollShadow
-  const useScrollspy: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useScrollspy').useScrollspy
-  const useServerStore: typeof import('./stores/serverStore').useServerStore
+  const useScrollShadow: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useScrollShadow').useScrollShadow
+  const useScrollspy: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useScrollspy').useScrollspy
+  const useServerStore: typeof import('./features/servers/serverStore').useServerStore
   const useSessionStorage: typeof import('@vueuse/core').useSessionStorage
   const useShare: typeof import('@vueuse/core').useShare
   const useSlots: typeof import('vue').useSlots
@@ -288,8 +285,9 @@ declare global {
   const useSwipe: typeof import('@vueuse/core').useSwipe
   const useTemplateRef: typeof import('vue').useTemplateRef
   const useTemplateRefsList: typeof import('@vueuse/core').useTemplateRefsList
+  const useTemporalNow: typeof import('@vueuse/core').useTemporalNow
   const useTerminalShortcut: typeof import('./composables/useTerminalShortcut').useTerminalShortcut
-  const useTerminalStore: typeof import('./stores/terminalStore').useTerminalStore
+  const useTerminalStore: typeof import('./features/terminal/terminalStore').useTerminalStore
   const useTextDirection: typeof import('@vueuse/core').useTextDirection
   const useTextSelection: typeof import('@vueuse/core').useTextSelection
   const useTextareaAutosize: typeof import('@vueuse/core').useTextareaAutosize
@@ -305,9 +303,9 @@ declare global {
   const useTitle: typeof import('@vueuse/core').useTitle
   const useToNumber: typeof import('@vueuse/core').useToNumber
   const useToString: typeof import('@vueuse/core').useToString
-  const useToast: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useToast').useToast
+  const useToast: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useToast').useToast
   const useToggle: typeof import('@vueuse/core').useToggle
-  const useTour: typeof import('../node_modules/.pnpm/@nuxt+ui@4.11.0_44588b7623e17f256456882123d777b5/node_modules/@nuxt/ui/dist/runtime/composables/useTour').useTour
+  const useTour: typeof import('../node_modules/.pnpm/@nuxt+ui@4.13.1_0b3387ec5f3a4a8890a8efac38ae8904/node_modules/@nuxt/ui/dist/runtime/composables/useTour').useTour
   const useTransition: typeof import('@vueuse/core').useTransition
   const useUrlSearchParams: typeof import('@vueuse/core').useUrlSearchParams
   const useUserMedia: typeof import('@vueuse/core').useUserMedia
@@ -316,6 +314,7 @@ declare global {
   const useVibrate: typeof import('@vueuse/core').useVibrate
   const useVirtualList: typeof import('@vueuse/core').useVirtualList
   const useWakeLock: typeof import('@vueuse/core').useWakeLock
+  const useWebMCP: typeof import('@vueuse/core').useWebMCP
   const useWebNotification: typeof import('@vueuse/core').useWebNotification
   const useWebSocket: typeof import('@vueuse/core').useWebSocket
   const useWebWorker: typeof import('@vueuse/core').useWebWorker

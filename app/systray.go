@@ -8,21 +8,24 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// https://v3alpha.wails.io/learn/systray/
-
 // 设置系统托盘
 func (a *App) setupSystemTray(iconFS embed.FS) {
-	iconBytes, err := iconFS.ReadFile("build/appicon.png")
+	iconPath := "build/appicon.png"
+	if runtime.GOOS == "darwin" {
+		iconPath = "build/darwin/tray.png"
+	}
+	iconBytes, err := iconFS.ReadFile(iconPath)
 	if err != nil {
 		log.Printf("Failed to read icon file: %v", err)
 		return
 	}
 
 	systray := a.app.SystemTray.New()
-	// systray.SetLabel("YBub")
-	systray.SetIcon(iconBytes)
 	if runtime.GOOS == "darwin" {
+		systray.SetTemplateIcon(iconBytes)
 		systray.SetLabel("YBub")
+	} else {
+		systray.SetIcon(iconBytes)
 	}
 
 	// 设置点击事件
@@ -31,6 +34,7 @@ func (a *App) setupSystemTray(iconFS embed.FS) {
 			a.showMainWindow()
 		}
 	})
+	systray.OnRightClick(systray.ShowMenu)
 	a.systray = systray
 
 	// 创建托盘菜单

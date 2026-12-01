@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"sync"
+	"time"
 	"ybub/models"
 
 	"github.com/robfig/cron/v3"
@@ -27,7 +28,7 @@ func (s *SchedulerService) AddTask(
 ) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !project.EnableBackup || project.BackupStatus != models.ProjectBackupStatusRunning {
+	if project.InspectOnly || !project.EnableBackup || project.BackupStatus != models.ProjectBackupStatusRunning {
 		s.removeTask(project.ID)
 		return nil
 	}
@@ -64,4 +65,20 @@ func (s *SchedulerService) Start() {
 	s.Cron.Start()
 }
 
-func (s *SchedulerService) ServiceShutdown() error { s.Cron.Stop(); return nil }
+// NextRuns reads the active scheduler, including when the app reopened after a missed run.
+func (s *SchedulerService) NextRuns() map[string]time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entries := s.Cron.Entries()
+	next := make(map[cron.EntryID]time.Time, len(entries))
+	for _, entry := range entries {
+		next[entry.ID] = entry.Next
+	}
+	result := make(map[string]time.Time, len(s.taskToEntry))
+	for project, id := range s.taskToEntry {
+		if date := next[id]; !date.IsZero() {
+			result[project] = date
+		}
+	}
+	return result
+}

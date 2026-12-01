@@ -1,9 +1,12 @@
 package server
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"github.com/pkg/sftp"
+	"github.com/zalando/go-keyring"
 	"golang.org/x/crypto/ssh"
 	"io"
 	"net"
@@ -14,6 +17,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"ybub/internal/snapshot"
 	"ybub/models"
 	"ybub/services/conf"
 )
@@ -108,6 +112,7 @@ func newSSHFixture(t *testing.T) *sshFixture {
 }
 func testService(t *testing.T, f *sshFixture) *SSHService {
 	t.Helper()
+	keyring.MockInit()
 	cfg, err := conf.New(filepath.Join(t.TempDir(), "ybub.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +120,12 @@ func testService(t *testing.T, f *sshFixture) *SSHService {
 	if err := cfg.CreateServer(f.server); err != nil {
 		t.Fatal(err)
 	}
-	s := New(cfg, nil)
+	saved, err := cfg.GetServer(f.server.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.server.CredentialRef = saved.CredentialRef
+	s := New(cfg)
 	s.knownHostsFiles = nil
 	t.Cleanup(func() { s.ServiceShutdown() })
 	return s
@@ -185,7 +195,9 @@ func TestCancelDuringHandshakeIsIdempotent(t *testing.T) {
 	f := &sshFixture{server: models.Server{ID: "s", Host: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port, Username: "fixture", Password: "fixture-only"}}
 	s := testService(t, f)
 	done := make(chan error, 1)
-	go func() { done <- s.ExecCommand(f.server, "cancel-me", []string{"never run"}, "") }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { done <- s.Execute(ctx, f.server, "never run", "", func(string, bool) {}) }()
 	select {
 	case raw := <-accepted:
 		defer raw.Close()
@@ -195,7 +207,7 @@ func TestCancelDuringHandshakeIsIdempotent(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); s.StopCommand("cancel-me") }()
+		go func() { defer wg.Done(); cancel() }()
 	}
 	wg.Wait()
 	select {
@@ -227,7 +239,7 @@ func TestLongOutputAndCommandCompletion(t *testing.T) {
 	f := newSSHFixture(t)
 	s = testService(t, f)
 	trustFixture(t, s, f)
-	if err := s.ExecCommand(f.server, "long", []string{"fixture output"}, ""); err != nil {
+	if err := s.Execute(t.Context(), f.server, "fixture output", "", func(string, bool) {}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -245,7 +257,7 @@ func TestBackupSnapshotsDoNotCollideAndFailuresAreNotPublished(t *testing.T) {
 		if err := s.Config.CreateProject(p); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.BackupProjectData(p); err != nil {
+		if _, err := s.Backup(t.Context(), p, func(string) {}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -260,6 +272,39 @@ func TestBackupSnapshotsDoNotCollideAndFailuresAreNotPublished(t *testing.T) {
 		}
 		if entry.Name() == "manifest.json" {
 			manifests++
+			dir := filepath.Dir(path)
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			var m models.Snapshot
+			if err := json.Unmarshal(b, &m); err != nil {
+				return err
+			}
+			if m.Integrity == nil || m.Integrity.Files != 1 || m.Integrity.Bytes != 1 {
+				t.Fatal("incorrect snapshot summary")
+			}
+			root, err := os.OpenRoot(dir)
+			if err != nil {
+				return err
+			}
+			defer root.Close()
+			if err := snapshot.Verify(t.Context(), root, *m.Integrity); err != nil {
+				return err
+			}
+			original, err := root.ReadFile("data/shared.txt")
+			if err != nil {
+				return err
+			}
+			if err := root.WriteFile("data/shared.txt", []byte("x"), 0600); err != nil {
+				return err
+			}
+			if snapshot.Verify(t.Context(), root, *m.Integrity) == nil {
+				t.Fatal("same-size corruption was accepted")
+			}
+			if err := root.WriteFile("data/shared.txt", original, 0600); err != nil {
+				return err
+			}
 		}
 		if entry.Name() == "shared.txt" {
 			b, err := os.ReadFile(path)
@@ -282,7 +327,7 @@ func TestBackupSnapshotsDoNotCollideAndFailuresAreNotPublished(t *testing.T) {
 	if err := s.Config.UpdateProject(*p); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.BackupProjectData(*p); err == nil {
+	if _, err := s.Backup(t.Context(), *p, func(string) {}); err == nil {
 		t.Fatal("missing source succeeded")
 	}
 	p, _ = s.Config.GetProject("a")

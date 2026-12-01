@@ -3,24 +3,30 @@ package app
 import (
 	"embed"
 	"log/slog"
+	"ybub/internal/agentbridge"
+	"ybub/internal/tasks"
 	"ybub/services/conf"
-	"ybub/services/emitter"
 	"ybub/services/scheduler"
 	"ybub/services/server"
-	servicecenter "ybub/services/service_center"
+	"ybub/services/workspace"
 
 	"github.com/rs/zerolog/log"
 
 	"github.com/rs/zerolog"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
+func init() { application.RegisterEvent[bool]("tasks:changed") }
+
 type App struct {
+	config     *conf.ConfigManager
+	icons      embed.FS
 	app        *application.App
 	mainWindow *application.WebviewWindow
 	systray    *application.SystemTray
-	scheduler  *scheduler.SchedulerService
-	log        zerolog.Logger
+
+	log zerolog.Logger
 }
 
 type Config struct {
@@ -47,7 +53,6 @@ func New(config Config) *App {
 	wailsApp := application.New(application.Options{
 		Name:        config.Name,
 		Description: config.Description,
-		// Services:    createServices(config.ConfigPath),
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(config.Assets),
 		},
@@ -68,30 +73,27 @@ func New(config Config) *App {
 
 	configService, err := conf.New(config.ConfigPath)
 	if err != nil {
-		panic(err)
+		logger.Error().Err(err).Msg("无法打开本地配置")
+		wailsApp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+			dialog := wailsApp.Dialog.Error().SetTitle("YBub 无法打开配置").SetMessage(err.Error() + "\n\n请检查配置文件和系统凭据库，处理后重新打开 YBub。")
+			dialog.AddButton("退出").SetAsDefault().OnClick(wailsApp.Quit)
+			dialog.Show()
+		})
+		return &App{app: wailsApp, log: logger}
 	}
 
 	schedulerService := scheduler.New()
-	emitterService := emitter.New(wailsApp)
-	serverService := server.New(configService, emitterService)
-	serviceCenter := servicecenter.New(configService, serverService, schedulerService)
-
-	wailsApp.RegisterService(application.NewService(emitterService))
-	wailsApp.RegisterService(application.NewService(configService))
-	wailsApp.RegisterService(application.NewService(serverService))
-	wailsApp.RegisterService(application.NewService(serviceCenter))
-
-	for _, project := range configService.ListProjects() {
-		if err := schedulerService.AddTask(project, serverService.BackupProjectData); err != nil {
-			log.Error().Err(err).Str("project", project.ID).Msg("无法加载备份计划")
-		}
-	}
-	schedulerService.Start()
+	jobs := tasks.New(func() { wailsApp.Event.Emit("tasks:changed", true) })
+	desktop := workspace.New(configService, server.New(configService), schedulerService, jobs)
+	wailsApp.RegisterService(application.NewService(desktop))
+	wailsApp.RegisterService(application.NewService(agentbridge.NewHost(configService, desktop, jobs)))
 
 	app := &App{
-		app:       wailsApp,
-		scheduler: schedulerService,
-		log:       logger,
+		app:    wailsApp,
+		config: configService,
+		icons:  config.IconFS,
+
+		log: logger,
 	}
 
 	// 初始化各个组件
@@ -102,10 +104,10 @@ func New(config Config) *App {
 	app.setupApplicationMenu()
 
 	log.Debug().Msg("设置系统托盘")
-	app.setupSystemTray(config.IconFS)
-
-	log.Debug().Msg("启动事件发射器")
-	app.startEventEmitter()
+	if configService.WindowPreferences().TrayVisible {
+		app.setupSystemTray(config.IconFS)
+	}
+	wailsApp.RegisterService(application.NewService(&Preferences{desktop: app}))
 
 	log.Info().Msg("应用初始化完成")
 	return app
@@ -113,7 +115,6 @@ func New(config Config) *App {
 
 func (a *App) Run() error {
 	a.log.Info().Msg("开始运行应用")
-	defer a.scheduler.ServiceShutdown()
 
 	err := a.app.Run()
 	if err != nil {
